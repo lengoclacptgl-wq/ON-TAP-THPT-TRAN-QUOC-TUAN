@@ -442,13 +442,75 @@
   }
 
   function switchLoggedInUser(user) {
+    clearExamTimer();
     auth.currentUserId = user ? user.id : null;
     saveAuth();
     progress = loadProgressForUser(auth.currentUserId);
+    ui.quizKey = null;
+    ui.quizAnswers = {};
+    ui.quizFlagged = {};
+    ui.quizSubmitted = false;
+    ui.quizSummary = null;
     if (user && user.role === 'student' && user.grade) {
       ui.selectedGrade = user.grade;
     }
   }
+
+  function navigateAfterAuth(user) {
+    const ret = ui.returnAfterAuth;
+    ui.returnAfterAuth = null;
+    if (ret && ret.hash) {
+      if (ret.lessonTab) ui.pendingLessonTab = ret.lessonTab;
+      navigate(ret.hash);
+      return;
+    }
+    if (user.role === 'teacher') {
+      navigate('#/giao-vien');
+      return;
+    }
+    navigate(
+      INDEX.grades.some((g) => g.id === user.grade)
+        ? `#/khoi/${user.grade}`
+        : '#/',
+    );
+  }
+
+  function syncBundledRoster() {
+    const roster = Array.isArray(DATA.roster) ? DATA.roster : [];
+    if (!roster.length) return;
+    let authChanged = false;
+    let classChanged = false;
+    const existingUsernames = new Set(auth.users.map((u) => u.username.toLowerCase()));
+
+    for (const st of roster) {
+      const cleanClass = String(st.className || '').trim().toUpperCase();
+      const gradeId = st.grade || normalizeGradeValue('', cleanClass, 'lop-11');
+      if (cleanClass) {
+        const alreadyHas = getClassesForGrade(gradeId).includes(cleanClass);
+        ensureClassRegistered(gradeId, cleanClass);
+        if (!alreadyHas) classChanged = true;
+      }
+      const uname = String(st.username || '').trim().toLowerCase();
+      if (!uname || existingUsernames.has(uname)) continue;
+      existingUsernames.add(uname);
+      auth.users.push({
+        id: st.id || `hs-roster-${uname}`,
+        role: 'student',
+        username: uname,
+        passwordHash: hashPassword(st.password || '123456'),
+        fullName: st.fullName,
+        grade: gradeId,
+        className: cleanClass,
+        createdAt: '2026-09-01T00:00:00.000Z',
+      });
+      authChanged = true;
+    }
+
+    if (classChanged) saveSchoolClasses();
+    if (authChanged) saveAuth();
+  }
+
+  syncBundledRoster();
 
   // ---------- UI Transient State ----------
   const initialUser = getCurrentUser();
@@ -467,6 +529,10 @@
     authRole: 'student',
     authMode: 'login',
     authMsg: null,
+    returnAfterAuth: null,
+    pendingLessonTab: null,
+    loginPickClass: '',
+    loginUsernameDraft: '',
     regGradeSelected: 'lop-11',
     regClassChoice: '11A13',
     // Teacher portal state
@@ -971,6 +1037,19 @@
 
   function submitCurrentAssessment() {
     if (ui.quizSubmitted) return;
+    if (!getCurrentUser()) {
+      clearExamTimer();
+      ui.returnAfterAuth = {
+        hash: window.location.hash || '#/',
+        lessonTab: ui.lessonTab === 'quiz' ? 'quiz' : null,
+        title: 'bài làm của bạn',
+      };
+      ui.authRole = 'student';
+      ui.authMode = 'login';
+      ui.authMsg = { ok: false, text: 'Vui lòng đăng nhập tài khoản Học sinh để làm bài và nộp bài.' };
+      navigate('#/dang-nhap');
+      return;
+    }
     const ctx = getActiveAssessmentContext();
     if (!ctx) return;
     clearExamTimer();
@@ -1142,23 +1221,63 @@
             <button type="button" class="role-btn ${isTeacher ? 'active' : ''}" data-auth-role="teacher">👩‍🏫 Giáo viên</button>
           </div>
 
+          ${
+            ui.returnAfterAuth
+              ? `<div style="margin-bottom:14px;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:600;background:var(--primary-soft);color:var(--primary-text);border:1px solid var(--primary);">📌 Đăng nhập xong hệ thống sẽ đưa bạn vào ngay: <strong>${escHtml(ui.returnAfterAuth.title || 'bài làm vừa chọn')}</strong></div>`
+              : ''
+          }
+
           ${ui.authMsg ? `<div style="margin-bottom:14px;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:600;" class="${ui.authMsg.ok ? 'badge-success' : 'badge-danger'}">${escHtml(ui.authMsg.text)}</div>` : ''}
 
           ${
             !isRegister
-              ? `<form id="form-login">
+              ? (() => {
+                  const allStudents = auth.users.filter((u) => u.role === 'student');
+                  const stuClasses = naturalSortClasses(
+                    Array.from(new Set(allStudents.map((u) => (u.className || '').trim().toUpperCase()).filter(Boolean))),
+                  );
+                  const pickedClass = stuClasses.includes(ui.loginPickClass) ? ui.loginPickClass : '';
+                  const classStudents = pickedClass
+                    ? allStudents
+                        .filter((u) => (u.className || '').trim().toUpperCase() === pickedClass)
+                        .sort((a, b) => a.fullName.localeCompare(b.fullName, 'vi'))
+                    : [];
+                  return `<form id="form-login">
+                  ${
+                    !isTeacher && stuClasses.length > 0
+                      ? `<div style="margin-bottom:14px;padding:12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border);">
+                          <div style="font-size:12px;font-weight:700;color:var(--primary-text);margin-bottom:8px;">🔍 Chọn nhanh theo Lớp &amp; Họ tên (${allStudents.length} học sinh)</div>
+                          <div class="form-row-2" style="gap:8px;">
+                            <select class="form-select" id="login-pick-class" style="font-size:13px;">
+                              <option value="">-- Chọn lớp --</option>
+                              ${stuClasses.map((c) => `<option value="${escHtml(c)}" ${pickedClass === c ? 'selected' : ''}>Lớp ${escHtml(c)}</option>`).join('')}
+                            </select>
+                            <select class="form-select" id="login-pick-student" style="font-size:13px;" ${!pickedClass ? 'disabled' : ''}>
+                              <option value="">${pickedClass ? `-- Chọn học sinh (${classStudents.length}) --` : '-- Chọn lớp trước --'}</option>
+                              ${classStudents
+                                .map(
+                                  (st) =>
+                                    `<option value="${escHtml(st.username)}" ${ui.loginUsernameDraft === st.username ? 'selected' : ''}>${escHtml(st.fullName)}</option>`,
+                                )
+                                .join('')}
+                            </select>
+                          </div>
+                        </div>`
+                      : ''
+                  }
                   <div class="form-group">
                     <label class="form-label">Tên đăng nhập (${isTeacher ? 'Giáo viên' : 'Học sinh'})</label>
-                    <input type="text" class="form-input" id="login-username" placeholder="${isTeacher ? 'Ví dụ: giaovien' : 'Ví dụ: hocsinh'}" required />
+                    <input type="text" class="form-input" id="login-username" value="${escHtml(!isTeacher ? ui.loginUsernameDraft : '')}" placeholder="${isTeacher ? 'Nhập tên đăng nhập giáo viên...' : 'Ví dụ: tranthikieuan_11a12 hoặc hocsinh'}" required />
                   </div>
                   <div class="form-group">
                     <label class="form-label">Mật khẩu</label>
-                    <input type="password" class="form-input" id="login-password" placeholder="Nhập mật khẩu..." required />
+                    <input type="password" class="form-input" id="login-password" placeholder="${isTeacher ? 'Nhập mật khẩu giáo viên...' : 'Nhập mật khẩu (mặc định: 123456)...'}" required />
                   </div>
                   <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:11px;">
                     ${isTeacher ? '👩‍🏫 Đăng nhập Giáo viên' : '👨‍🎓 Đăng nhập Học sinh'}
                   </button>
-                </form>`
+                </form>`;
+                })()
               : `<form id="form-register">
                   <div class="form-group">
                     <label class="form-label">Họ và tên đầy đủ</label>
@@ -1216,7 +1335,7 @@
                           </div>
                           <div class="form-group">
                             <label class="form-label">Mã xác nhận Giáo viên</label>
-                            <input type="text" class="form-input" id="reg-invite" placeholder="Nhập KNTT2026" required />
+                            <input type="password" class="form-input" id="reg-invite" placeholder="Nhập mã do nhà trường cấp" required />
                           </div>
                         </div>`
                   }
@@ -1244,14 +1363,16 @@
             }
           </div>
 
-          <div class="demo-box">
-            <strong style="color:var(--text);display:block;margin-bottom:6px;">⚡ Dùng thử nhanh 1 chạm:</strong>
-            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-              <button type="button" class="btn btn-secondary" style="padding:6px 11px;font-size:12px;" data-quick-login="hocsinh">👨‍🎓 Học sinh mẫu (hocsinh / 123456)</button>
-              <button type="button" class="btn btn-secondary" style="padding:6px 11px;font-size:12px;" data-quick-login="giaovien">👩‍🏫 Giáo viên mẫu (giaovien / 123456)</button>
-            </div>
-            <div style="font-size:11.5px;">Mã xác nhận khi đăng ký tài khoản Giáo viên mới: <code>${TEACHER_INVITE_CODE}</code></div>
-          </div>
+          ${
+            !isTeacher
+              ? `<div class="demo-box">
+                  <strong style="color:var(--text);display:block;margin-bottom:6px;">⚡ Dùng thử nhanh 1 chạm (Học sinh):</strong>
+                  <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                    <button type="button" class="btn btn-secondary" style="padding:6px 11px;font-size:12px;" data-quick-login="hocsinh">👨‍🎓 Học sinh mẫu (hocsinh / 123456)</button>
+                  </div>
+                </div>`
+              : ''
+          }
         </div>
       </div>
     `;
@@ -2020,7 +2141,7 @@
                 </div>
                 <div class="row-between">
                   <span style="font-size:12.5px;font-weight:600;color:var(--text-muted);">⏱ ${ex.durationMinutes} phút • ${ex.questionCount} câu</span>
-                  <a href="#/de-thi/${ex.id}" class="btn btn-primary">▶ Vào thi thử</a>
+                  <a href="#/de-thi/${ex.id}" class="btn btn-primary">${getCurrentUser() ? '▶ Vào thi thử' : '🔒 Đăng nhập để thi'}</a>
                 </div>
               </div>`,
               )
@@ -2072,7 +2193,35 @@
     `;
   }
 
+  function renderLoginGateCard(opts) {
+    const title = opts.title || 'Bài luyện tập / Đề thi';
+    const meta = opts.meta || '';
+    const isExam = opts.mode === 'exam';
+    return `
+      <div class="card" style="max-width:620px;margin:16px auto;text-align:center;padding:32px 24px;border:1.5px dashed var(--primary);background:linear-gradient(180deg,var(--primary-soft),var(--surface) 60%);">
+        <div style="width:58px;height:58px;margin:0 auto 14px;border-radius:16px;background:var(--surface);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:28px;box-shadow:0 4px 14px rgba(0,0,0,0.06);">🔒</div>
+        <span class="badge badge-warning" style="margin-bottom:10px;">Yêu cầu đăng nhập trước khi làm bài</span>
+        <h2 style="margin:6px 0 8px;font-size:20px;font-weight:800;">${escHtml(title)}</h2>
+        ${meta ? `<div style="font-size:13px;font-weight:600;color:var(--primary-text);margin-bottom:10px;">${escHtml(meta)}</div>` : ''}
+        <p style="margin:0 auto 20px;max-width:480px;font-size:14px;line-height:1.65;color:var(--text-muted);">
+          Học sinh cần <strong>đăng nhập tài khoản</strong> trước khi ${isExam ? 'vào phòng thi bấm giờ' : 'làm bài trắc nghiệm'} để hệ thống tự động chấm điểm, lưu lịch sử làm bài và đồng bộ kết quả về bảng điểm của giáo viên.
+        </p>
+        <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;">
+          <button type="button" class="btn btn-primary" data-gate-auth="login" data-gate-hash="${escHtml(opts.returnHash)}" data-gate-tab="${escHtml(opts.lessonTab || '')}" data-gate-title="${escHtml(title)}">👨‍🎓 Đăng nhập Học sinh để làm bài</button>
+          <button type="button" class="btn btn-secondary" data-gate-auth="register" data-gate-hash="${escHtml(opts.returnHash)}" data-gate-tab="${escHtml(opts.lessonTab || '')}" data-gate-title="${escHtml(title)}">📝 Đăng ký tài khoản mới</button>
+        </div>
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;justify-content:center;gap:12px;flex-wrap:wrap;">
+          ${
+            isExam
+              ? `<a href="#/de-thi" class="btn btn-secondary" style="font-size:12.5px;padding:6px 12px;">← Quay lại Kho đề thi</a>`
+              : `<button type="button" class="btn btn-secondary" style="font-size:12.5px;padding:6px 12px;" data-lesson-tab="theory">📖 Xem Lý thuyết bài học trước</button>`
+          }
+        </div>
+      </div>`;
+  }
+
   function renderQuizUI(title, questions, mode) {
+    const activeUser = getCurrentUser();
     const answeredCount = questions.filter((q) => {
       const a = ui.quizAnswers[q.id];
       if (q.type === 'single_choice') return typeof a === 'number';
@@ -2087,12 +2236,19 @@
           ? 'Phần II • Đúng / Sai'
           : 'Phần III • Trả lời ngắn';
 
+    const userTagHtml = activeUser
+      ? activeUser.role === 'teacher'
+        ? `<span class="badge badge-warning" style="margin-top:4px;">👩‍🏫 Giáo viên xem trước: ${escHtml(activeUser.fullName)}</span>`
+        : `<span class="badge badge-primary" style="margin-top:4px;">👨‍🎓 Thí sinh: ${escHtml(activeUser.fullName)}${activeUser.className ? ` • Lớp ${escHtml(activeUser.className)}` : ''}</span>`
+      : '';
+
     return `
       <div class="card quiz-sticky">
         <div class="row-between">
           <div>
             <div style="font-size:16px;font-weight:800;">${escHtml(title)}</div>
             <div style="font-size:12px;color:var(--text-muted);">Đã trả lời ${answeredCount}/${questions.length} câu • Thang chấm điểm chuẩn Bộ GD&ĐT (CT 2018)</div>
+            ${userTagHtml}
           </div>
           <div style="display:flex;align-items:center;gap:10px;">
             ${
@@ -2339,7 +2495,10 @@
     const done = progress.completedLessons.includes(lesson.id);
     const saved = progress.bookmarks.includes(lesson.id);
 
-    if (ui.lessonTab === 'quiz' && quiz) {
+    const activeUser = getCurrentUser();
+    const lessonHash = `#/mon/${lesson.grade}/${lesson.subjectSlug}/${lesson.chapterSlug}/${lesson.slug}`;
+
+    if (ui.lessonTab === 'quiz' && quiz && activeUser) {
       ensureQuizState(`lesson:${lesson.id}`, 'practice', 0);
     }
 
@@ -2367,10 +2526,20 @@
           }
         </div>`;
     } else if (ui.lessonTab === 'quiz') {
-      contentHtml =
-        quiz && quiz.questions.length
-          ? renderQuizUI(quiz.title, quiz.questions, 'practice')
-          : `<div class="card" style="text-align:center;color:var(--text-muted);">Bài học này chưa có bộ câu hỏi trắc nghiệm.</div>`;
+      if (!quiz || !quiz.questions.length) {
+        contentHtml = `<div class="card" style="text-align:center;color:var(--text-muted);">Bài học này chưa có bộ câu hỏi trắc nghiệm.</div>`;
+      } else if (!activeUser) {
+        clearExamTimer();
+        contentHtml = renderLoginGateCard({
+          mode: 'practice',
+          title: quiz.title,
+          meta: `${lesson.subjectName} ${lesson.gradeNumber} • ${quiz.questions.length} câu hỏi trắc nghiệm`,
+          returnHash: lessonHash,
+          lessonTab: 'quiz',
+        });
+      } else {
+        contentHtml = renderQuizUI(quiz.title, quiz.questions, 'practice');
+      }
     } else {
       contentHtml =
         fc && fc.cards.length
@@ -2406,7 +2575,7 @@
 
         <div class="pill-row" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);">
           <button type="button" class="btn btn-tab ${ui.lessonTab === 'theory' ? 'active' : ''}" data-lesson-tab="theory">📖 Lý thuyết trọng tâm</button>
-          <button type="button" class="btn btn-tab ${ui.lessonTab === 'quiz' ? 'active' : ''}" data-lesson-tab="quiz">❓ Trắc nghiệm (${lesson.quizCount})</button>
+          <button type="button" class="btn btn-tab ${ui.lessonTab === 'quiz' ? 'active' : ''}" data-lesson-tab="quiz">${activeUser ? '❓' : '🔒'} Trắc nghiệm (${lesson.quizCount})</button>
           <button type="button" class="btn btn-tab ${ui.lessonTab === 'flashcards' ? 'active' : ''}" data-lesson-tab="flashcards">🃏 Flashcards (${lesson.flashcardCount})</button>
         </div>
       </div>
@@ -2416,6 +2585,7 @@
   }
 
   function renderExamsHub() {
+    const activeUser = getCurrentUser();
     const exams =
       ui.examGradeFilter === 'all'
         ? INDEX.exams
@@ -2437,6 +2607,14 @@
               .join('')}
           </div>
         </div>
+        ${
+          !activeUser
+            ? `<div class="row-between" style="margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--warning-soft);color:var(--warning-text);font-size:13px;font-weight:600;gap:10px;">
+                <span>🔒 Học sinh cần đăng nhập tài khoản trước khi bắt đầu làm đề thi để hệ thống lưu điểm.</span>
+                <a href="#/dang-nhap" class="btn btn-primary" style="padding:6px 12px;font-size:12.5px;">👨‍🎓 Đăng nhập ngay</a>
+              </div>`
+            : ''
+        }
       </div>
 
       ${
@@ -2457,7 +2635,7 @@
                   </div>
                   <div class="row-between" style="border-top:1px solid var(--border);padding-top:12px;">
                     <span style="font-size:12.5px;font-weight:600;color:var(--text-muted);">⏱ ${ex.durationMinutes} phút • 📋 ${ex.questionCount} câu</span>
-                    <a href="#/de-thi/${ex.id}" class="btn btn-primary">▶ Bắt đầu thi</a>
+                    <a href="#/de-thi/${ex.id}" class="btn btn-primary">${activeUser ? '▶ Bắt đầu thi' : '🔒 Đăng nhập để thi'}</a>
                   </div>
                 </div>`,
                 )
@@ -2472,6 +2650,23 @@
     const data = entry ? DATA.exams[entry.filePath] : null;
     if (!entry || !data) {
       return `<div class="card" style="text-align:center;"><h2>Không tìm thấy đề thi</h2><a href="#/de-thi" class="btn btn-primary">← Quay lại kho đề thi</a></div>`;
+    }
+
+    if (!getCurrentUser()) {
+      clearExamTimer();
+      return `
+        <div class="breadcrumb">
+          <a href="#/de-thi">Kho đề thi</a>
+          <span>›</span>
+          <span>${escHtml(entry.title)}</span>
+        </div>
+        ${renderLoginGateCard({
+          mode: 'exam',
+          title: data.title,
+          meta: `${entry.subjectName} ${entry.gradeNumber} • ⏱ ${data.durationMinutes || 45} phút • 📋 ${(data.questions || []).length} câu hỏi`,
+          returnHash: `#/de-thi/${entry.id}`,
+        })}
+      `;
     }
 
     ensureQuizState(`exam:${entry.id}`, 'exam', data.durationMinutes || 45);
@@ -2704,7 +2899,8 @@
                 ? `<a href="#/dang-nhap" class="user-chip" title="Xem hồ sơ tài khoản">
                     <span class="user-avatar ${user.role === 'teacher' ? 'teacher' : ''}">${escHtml(getInitials(user.fullName))}</span>
                     <span class="user-chip-label">${escHtml(user.fullName)} ${user.role === 'teacher' ? '(GV)' : user.className ? `(${escHtml(user.className)})` : '(HS)'}</span>
-                  </a>`
+                  </a>
+                  <button type="button" class="btn btn-danger-soft" id="btn-topbar-logout" title="Đăng xuất tài khoản" style="padding:7px 12px;font-size:12.5px;white-space:nowrap;">🚪 Đăng xuất</button>`
                 : `<a href="#/dang-nhap" class="btn btn-primary" style="padding:8px 13px;font-size:12.5px;white-space:nowrap;">🔐 Đăng nhập</a>`
             }
 
@@ -2740,14 +2936,18 @@
 
     const doLogout = () => {
       switchLoggedInUser(null);
+      ui.returnAfterAuth = null;
+      ui.pendingLessonTab = null;
       ui.authMsg = { ok: true, text: 'Bạn đã đăng xuất thành công.' };
       navigate('#/dang-nhap');
       render();
     };
     const logoutBtn = document.getElementById('btn-logout');
     const sideLogoutBtn = document.getElementById('btn-sidebar-logout');
+    const topLogoutBtn = document.getElementById('btn-topbar-logout');
     if (logoutBtn) logoutBtn.onclick = doLogout;
     if (sideLogoutBtn) sideLogoutBtn.onclick = doLogout;
+    if (topLogoutBtn) topLogoutBtn.onclick = doLogout;
 
     const goTeacherLogin = document.getElementById('btn-go-teacher-login');
     if (goTeacherLogin) {
@@ -2772,17 +2972,56 @@
     if (swReg) swReg.onclick = () => { ui.authMode = 'register'; ui.authMsg = null; render(); };
     if (swLog) swLog.onclick = () => { ui.authMode = 'login'; ui.authMsg = null; render(); };
 
+    ROOT.querySelectorAll('[data-gate-auth]').forEach((el) => {
+      el.onclick = () => {
+        const mode = el.getAttribute('data-gate-auth') === 'register' ? 'register' : 'login';
+        const retHash = el.getAttribute('data-gate-hash') || window.location.hash || '#/';
+        const retTab = el.getAttribute('data-gate-tab') || null;
+        const retTitle = el.getAttribute('data-gate-title') || '';
+        ui.returnAfterAuth = { hash: retHash, lessonTab: retTab, title: retTitle };
+        ui.authRole = 'student';
+        ui.authMode = mode;
+        ui.authMsg = null;
+        navigate('#/dang-nhap');
+      };
+    });
+
     ROOT.querySelectorAll('[data-quick-login]').forEach((el) => {
       el.onclick = () => {
         const uname = el.getAttribute('data-quick-login');
-        const found = auth.users.find((u) => u.username === uname);
+        const found = auth.users.find((u) => u.username === uname && u.role === 'student');
         if (found) {
           switchLoggedInUser(found);
           ui.authMsg = null;
-          navigate(found.role === 'teacher' ? '#/giao-vien' : `#/khoi/${found.grade || 'lop-11'}`);
+          navigateAfterAuth(found);
         }
       };
     });
+
+    const pickClsEl = document.getElementById('login-pick-class');
+    if (pickClsEl) {
+      pickClsEl.onchange = (e) => {
+        ui.loginPickClass = e.target.value;
+        ui.loginUsernameDraft = '';
+        render();
+      };
+    }
+    const pickStuEl = document.getElementById('login-pick-student');
+    if (pickStuEl) {
+      pickStuEl.onchange = (e) => {
+        ui.loginUsernameDraft = e.target.value;
+        const uInp = document.getElementById('login-username');
+        if (uInp) uInp.value = e.target.value;
+        const pInp = document.getElementById('login-password');
+        if (pInp && e.target.value) pInp.focus();
+      };
+    }
+    const loginUserInp = document.getElementById('login-username');
+    if (loginUserInp && ui.authRole === 'student') {
+      loginUserInp.oninput = (e) => {
+        ui.loginUsernameDraft = e.target.value;
+      };
+    }
 
     const loginForm = document.getElementById('form-login');
     if (loginForm) {
@@ -2803,7 +3042,7 @@
         }
         switchLoggedInUser(found);
         ui.authMsg = null;
-        navigate(found.role === 'teacher' ? '#/giao-vien' : `#/khoi/${found.grade || 'lop-11'}`);
+        navigateAfterAuth(found);
       };
     }
 
@@ -2846,7 +3085,7 @@
         if (ui.authRole === 'teacher') {
           const invite = document.getElementById('reg-invite').value.trim().toUpperCase();
           if (invite !== TEACHER_INVITE_CODE) {
-            ui.authMsg = { ok: false, text: `Mã xác nhận Giáo viên không đúng (mặc định: ${TEACHER_INVITE_CODE}).` };
+            ui.authMsg = { ok: false, text: 'Mã xác nhận Giáo viên không chính xác. Vui lòng liên hệ quản trị viên.' };
             render();
             return;
           }
@@ -2862,7 +3101,7 @@
           auth.users.push(newUser);
           switchLoggedInUser(newUser);
           ui.authMsg = null;
-          navigate('#/giao-vien');
+          navigateAfterAuth(newUser);
         } else {
           const gradeVal = document.getElementById('reg-grade').value;
           const selEl = document.getElementById('reg-class-select');
@@ -2892,11 +3131,7 @@
           auth.users.push(newUser);
           switchLoggedInUser(newUser);
           ui.authMsg = null;
-          navigate(
-            INDEX.grades.some((g) => g.id === newUser.grade)
-              ? `#/khoi/${newUser.grade}`
-              : '#/',
-          );
+          navigateAfterAuth(newUser);
         }
       };
     }
@@ -3886,8 +4121,10 @@
   });
 
   window.addEventListener('hashchange', () => {
+    clearExamTimer();
     ui.subjectTab = 'chapters';
-    ui.lessonTab = 'theory';
+    ui.lessonTab = ui.pendingLessonTab || 'theory';
+    ui.pendingLessonTab = null;
     ui.statusMsg = null;
     ui.authMsg = null;
     ui.teacherMsg = null;
