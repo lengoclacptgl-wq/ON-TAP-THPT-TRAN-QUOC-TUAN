@@ -2381,7 +2381,7 @@
                   <button type="button" class="btn btn-secondary" style="padding:4px 9px;font-size:12px;${ui.quizFlagged[q.id] ? 'background:var(--warning-soft);color:var(--warning-text);border-color:var(--warning);' : ''}" data-flag-q="${escHtml(q.id)}">🚩</button>
                 </div>
               </div>
-              <div style="font-size:15px;font-weight:600;line-height:1.65;">${renderInline(q.prompt)}</div>
+              <div style="font-size:16px;font-weight:600;line-height:1.65;">${renderInline(q.prompt)}</div>
               ${
                 q.image
                   ? `<figure class="figure-card"><img src="./${escHtml(q.image.replace(/^\.?\//, ''))}" alt="${escHtml(q.imageCaption || 'Hình minh họa')}" loading="lazy" />${q.imageCaption ? `<figcaption class="figure-caption">${escHtml(q.imageCaption)}</figcaption>` : ''}</figure>`
