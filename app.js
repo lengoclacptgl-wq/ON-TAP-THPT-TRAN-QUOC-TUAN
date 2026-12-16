@@ -663,6 +663,17 @@
     return out;
   }
 
+  function renderFigureCard(rawSrc, caption) {
+    const clean = String(rawSrc || '').trim().replace(/^\.?\//, '');
+    const figMap = DATA.figures || {};
+    const svgRaw = figMap[clean];
+    const imgSrc = svgRaw
+      ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgRaw)}`
+      : `./${clean}`;
+    const altText = caption || 'Hình minh họa';
+    return `<figure class="figure-card"><img src="${escHtml(imgSrc)}" alt="${escHtml(altText)}" />${caption ? `<figcaption class="figure-caption">${escHtml(caption)}</figcaption>` : ''}</figure>`;
+  }
+
   function renderMarkdown(md) {
     const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
     const html = [];
@@ -717,9 +728,7 @@
       if (imgMatch) {
         const alt = imgMatch[1].trim();
         const src = imgMatch[2].trim();
-        html.push(
-          `<figure class="figure-card"><img src="${escHtml(src)}" alt="${escHtml(alt)}" loading="lazy" />${alt ? `<figcaption class="figure-caption">${escHtml(alt)}</figcaption>` : ''}</figure>`,
-        );
+        html.push(renderFigureCard(src, alt));
         i++;
         continue;
       }
@@ -2250,12 +2259,14 @@
             <div style="font-size:12px;color:var(--text-muted);">Đã trả lời ${answeredCount}/${questions.length} câu • Thang chấm điểm chuẩn Bộ GD&ĐT (CT 2018)</div>
             ${userTagHtml}
           </div>
-          <div style="display:flex;align-items:center;gap:10px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             ${
               mode === 'exam'
                 ? `<div class="timer-pill ${ui.examRemaining < 180 && !ui.quizSubmitted ? 'urgent' : ''}">⏱ <span id="exam-clock">${formatClock(ui.examRemaining)}</span></div>`
                 : ''
             }
+            <button type="button" class="btn btn-secondary btn-print-hide" id="btn-print-quiz" title="In hoặc lưu PDF">🖨️ In / PDF</button>
+            <button type="button" class="btn btn-secondary btn-print-hide" id="btn-export-word-quiz" title="Xuất ra file Word (.doc)">📝 Xuất Word</button>
             ${
               !ui.quizSubmitted
                 ? `<button type="button" class="btn btn-primary" id="btn-submit-quiz">✅ Nộp bài & Chấm điểm</button>`
@@ -2382,11 +2393,7 @@
                 </div>
               </div>
               <div style="font-size:16px;font-weight:600;line-height:1.65;">${renderInline(q.prompt)}</div>
-              ${
-                q.image
-                  ? `<figure class="figure-card"><img src="./${escHtml(q.image.replace(/^\.?\//, ''))}" alt="${escHtml(q.imageCaption || 'Hình minh họa')}" loading="lazy" />${q.imageCaption ? `<figcaption class="figure-caption">${escHtml(q.imageCaption)}</figcaption>` : ''}</figure>`
-                  : ''
-              }
+              ${q.image ? renderFigureCard(q.image, q.imageCaption || '') : ''}
               ${body}
               ${
                 ui.quizSubmitted && q.explanation
@@ -2568,6 +2575,8 @@
             <p style="margin:4px 0 0;font-size:13.5px;color:var(--text-muted);">${escHtml(lesson.chapterTitle)}</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary btn-print-hide" id="btn-print-lesson">🖨️ In / PDF</button>
+            <button type="button" class="btn btn-secondary btn-print-hide" id="btn-export-word-lesson">📝 Xuất Word</button>
             <button type="button" class="btn ${saved ? 'btn-primary' : 'btn-secondary'}" data-toggle-bookmark="${escHtml(lesson.id)}">${saved ? '🔖 Đã lưu ôn lại' : '🔖 Đánh dấu ôn lại'}</button>
             <button type="button" class="btn ${done ? 'btn-success' : 'btn-secondary'}" data-toggle-done="${escHtml(lesson.id)}">${done ? '✅ Đã hoàn thành' : '⭕ Đánh dấu đã học'}</button>
           </div>
@@ -2915,6 +2924,537 @@
     `;
 
     bindEvents();
+  }
+
+  function escXml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function latexToOmml(rawTex, isDisplay) {
+    let s = String(rawTex || '').trim();
+    s = s.replace(/\^\{\\circ\}|\^\\circ/g, '°');
+
+    const symMap = {
+      '\\Longleftrightarrow': '⇔',
+      '\\Leftrightarrow': '⇔',
+      '\\leftrightarrow': '↔',
+      '\\Rightarrow': '⇒',
+      '\\implies': '⇒',
+      '\\parallel': '∥',
+      '\\subseteq': '⊆',
+      '\\triangle': '△',
+      '\\approx': '≈',
+      '\\forall': '∀',
+      '\\exists': '∃',
+      '\\notin': '∉',
+      '\\subset': '⊂',
+      '\\infty': '∞',
+      '\\angle': '∠',
+      '\\times': '×',
+      '\\Delta': 'Δ',
+      '\\delta': 'δ',
+      '\\alpha': 'α',
+      '\\theta': 'θ',
+      '\\varphi': 'φ',
+      '\\cdots': '⋯',
+      '\\ldots': '…',
+      '\\mathbb{R}': 'ℝ',
+      '\\mathbb{Z}': 'ℤ',
+      '\\mathbb{N}': 'ℕ',
+      '\\perp': '⊥',
+      '\\beta': 'β',
+      '\\gamma': 'γ',
+      '\\cdot': '·',
+      '\\circ': '°',
+      '\\dots': '…',
+      '\\quad': ' ',
+      '\\qquad': '  ',
+      '\\cap': '∩',
+      '\\cup': '∪',
+      '\\div': '÷',
+      '\\neq': '≠',
+      '\\leq': '≤',
+      '\\geq': '≥',
+      '\\to': '→',
+      '\\pi': 'π',
+      '\\pm': '±',
+      '\\le': '≤',
+      '\\ge': '≥',
+      '\\ne': '≠',
+      '\\in': '∈',
+      '\\ ': ' ',
+    };
+
+    const ommlRun = (text, plain) =>
+      `<m:r>${plain ? '<m:rPr><m:sty m:val="p"/></m:rPr>' : ''}<m:t xml:space="preserve">${escXml(text)}</m:t></m:r>`;
+
+    // Handle \begin{cases}...\end{cases}
+    const casesMatch = s.match(/^\\begin\{cases\}([\s\S]*)\\end\{cases\}$/);
+    if (casesMatch) {
+      const rows = casesMatch[1]
+        .split('\\\\')
+        .map((r) => r.trim())
+        .filter(Boolean)
+        .map((r) => `<m:e>${parseExpr(r.replace(/&/g, ' '))}</m:e>`)
+        .join('');
+      const inner = `<m:d><m:dPr><m:begChr m:val="{"/><m:endChr m:val=""/></m:dPr><m:e><m:eqArr>${rows}</m:eqArr></m:e></m:d>`;
+      return wrapOmml(inner, isDisplay);
+    }
+
+    function skipSpaces(str, i) {
+      while (i < str.length && /\s/.test(str[i])) i++;
+      return i;
+    }
+
+    function parseGroup(str, i) {
+      i = skipSpaces(str, i);
+      if (i >= str.length) return { omml: '', next: i };
+      if (str[i] === '{') {
+        const balanced = readBalancedGroup(str, i);
+        if (balanced) {
+          return { omml: parseExpr(balanced.content), next: balanced.end };
+        }
+      }
+      return parseAtom(str, i);
+    }
+
+    function parseAtom(str, i) {
+      i = skipSpaces(str, i);
+      if (i >= str.length) return { omml: '', next: i };
+      const ch = str[i];
+
+      if (ch === '{') {
+        const balanced = readBalancedGroup(str, i);
+        if (balanced) return { omml: parseExpr(balanced.content), next: balanced.end };
+      }
+
+      if (ch === '\\') {
+        // \frac, \dfrac, \tfrac
+        const fracM = str.slice(i).match(/^\\(dfrac|tfrac|frac)(?![a-zA-Z])/);
+        if (fracM) {
+          const g1 = parseGroup(str, i + fracM[0].length);
+          const g2 = parseGroup(str, g1.next);
+          return {
+            omml: `<m:f><m:num>${g1.omml}</m:num><m:den>${g2.omml}</m:den></m:f>`,
+            next: g2.next,
+          };
+        }
+
+        // \sqrt[n]{x} or \sqrt{x}
+        if (str.slice(i).startsWith('\\sqrt') && !/[a-zA-Z]/.test(str[i + 5] || '')) {
+          let j = skipSpaces(str, i + 5);
+          let deg = '';
+          if (str[j] === '[') {
+            const close = str.indexOf(']', j);
+            if (close !== -1) {
+              deg = parseExpr(str.slice(j + 1, close));
+              j = close + 1;
+            }
+          }
+          const body = parseGroup(str, j);
+          const rad = deg
+            ? `<m:rad><m:deg>${deg}</m:deg><m:e>${body.omml}</m:e></m:rad>`
+            : `<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg/><m:e>${body.omml}</m:e></m:rad>`;
+          return { omml: rad, next: body.next };
+        }
+
+        // \lim_{...}
+        if (str.slice(i).startsWith('\\lim') && !/[a-zA-Z]/.test(str[i + 4] || '')) {
+          let j = skipSpaces(str, i + 4);
+          if (str[j] === '_') {
+            const sub = parseGroup(str, j + 1);
+            return {
+              omml: `<m:limLow><m:e>${ommlRun('lim', true)}</m:e><m:lim>${sub.omml}</m:lim></m:limLow>`,
+              next: sub.next,
+            };
+          }
+          return { omml: ommlRun('lim', true), next: i + 4 };
+        }
+
+        // \text{...}, \mathrm{...}, \textbf{...}
+        const txtM = str.slice(i).match(/^\\(text|mathrm|textbf)(?![a-zA-Z])/);
+        if (txtM) {
+          let j = skipSpaces(str, i + txtM[0].length);
+          const bal = readBalancedGroup(str, j);
+          if (bal) return { omml: ommlRun(bal.content, true), next: bal.end };
+        }
+
+        // \left( ... \right)
+        if (str.slice(i).startsWith('\\left')) {
+          let j = skipSpaces(str, i + 5);
+          const beg = str[j] === '\\' ? str.slice(j, j + 2) : str[j] || '(';
+          j += beg.length;
+          // Find matching \right
+          let depth = 1;
+          let k = j;
+          while (k < str.length && depth > 0) {
+            if (str.slice(k).startsWith('\\left')) { depth++; k += 5; }
+            else if (str.slice(k).startsWith('\\right')) {
+              depth--;
+              if (depth === 0) break;
+              k += 6;
+            } else k++;
+          }
+          if (depth === 0) {
+            const inner = parseExpr(str.slice(j, k));
+            let m = skipSpaces(str, k + 6);
+            const end = str[m] || ')';
+            const bChr = beg === '\\{' ? '{' : beg === '.' ? '' : beg;
+            const eChr = end === '\\}' ? '}' : end === '.' ? '' : end;
+            return {
+              omml: `<m:d><m:dPr><m:begChr m:val="${escXml(bChr)}"/><m:endChr m:val="${escXml(eChr)}"/></m:dPr><m:e>${inner}</m:e></m:d>`,
+              next: m + 1,
+            };
+          }
+        }
+
+        // \mathbb{R} etc.
+        for (const k of Object.keys(symMap).sort((a, b) => b.length - a.length)) {
+          if (str.startsWith(k, i)) {
+            const after = str[i + k.length] || '';
+            if (!/[a-zA-Z]/.test(k.slice(1)) || !/[a-zA-Z]/.test(after)) {
+              return { omml: ommlRun(symMap[k], false), next: i + k.length };
+            }
+          }
+        }
+
+        // Functions \sin, \cos, \tan, \cot, \log, \ln...
+        const fnM = str.slice(i).match(/^\\(arcsin|arccos|arctan|sin|cos|tan|cot|sec|csc|log|ln|lg|max|min|sup|inf|det|deg)(?![a-zA-Z])/);
+        if (fnM) {
+          return { omml: ommlRun(fnM[1], true), next: i + fnM[0].length };
+        }
+
+        // Unknown command: strip backslash
+        const cmdM = str.slice(i).match(/^\\([a-zA-Z]+)/);
+        if (cmdM) return { omml: ommlRun(cmdM[1], true), next: i + cmdM[0].length };
+        return { omml: ommlRun(str[i + 1] || '', false), next: i + 2 };
+      }
+
+      return { omml: ommlRun(ch, false), next: i + 1 };
+    }
+
+    function parseExpr(str) {
+      let out = '';
+      let i = 0;
+      while (i < str.length) {
+        if (/\s/.test(str[i])) { i++; continue; }
+        if (str[i] === '~') { out += ommlRun(' ', false); i++; continue; }
+        if (str.slice(i, i + 2) === '\\\\') { out += ommlRun('; ', false); i += 2; continue; }
+
+        const base = parseAtom(str, i);
+        i = base.next;
+        let sub = '';
+        let sup = '';
+        let changed = true;
+        while (changed && i < str.length) {
+          changed = false;
+          i = skipSpaces(str, i);
+          if (str[i] === '_' && !sub) {
+            const g = parseGroup(str, i + 1);
+            sub = g.omml;
+            i = g.next;
+            changed = true;
+          } else if (str[i] === '^' && !sup) {
+            const g = parseGroup(str, i + 1);
+            sup = g.omml;
+            i = g.next;
+            changed = true;
+          }
+        }
+
+        if (sub && sup) {
+          out += `<m:sSubSup><m:e>${base.omml}</m:e><m:sub>${sub}</m:sub><m:sup>${sup}</m:sup></m:sSubSup>`;
+        } else if (sub) {
+          out += `<m:sSub><m:e>${base.omml}</m:e><m:sub>${sub}</m:sub></m:sSub>`;
+        } else if (sup) {
+          out += `<m:sSup><m:e>${base.omml}</m:e><m:sup>${sup}</m:sup></m:sSup>`;
+        } else {
+          out += base.omml;
+        }
+      }
+      return out;
+    }
+
+    function wrapOmml(inner, disp) {
+      const omath = `<m:oMath>${inner}</m:oMath>`;
+      const body = disp ? `<m:oMathPara>${omath}</m:oMathPara>` : omath;
+      return `<!--[if gte msEquation 12]>${body}<![endif]-->`;
+    }
+
+    s = s.replace(/\\begin\{[a-zA-Z*]+\}|\\end\{[a-zA-Z*]+\}/g, '');
+    return wrapOmml(parseExpr(s), isDisplay);
+  }
+
+  function readBalancedGroup(str, startIdx) {
+    if (startIdx >= str.length || str[startIdx] !== '{') return null;
+    let depth = 0;
+    for (let i = startIdx; i < str.length; i++) {
+      if (str[i] === '{') depth++;
+      else if (str[i] === '}') {
+        depth--;
+        if (depth === 0) {
+          return { content: str.slice(startIdx + 1, i), end: i + 1 };
+        }
+      }
+    }
+    return null;
+  }
+
+  function replaceCmd2(str, cmd, formatter) {
+    let out = str;
+    let idx = out.indexOf(cmd + '{');
+    let guard = 0;
+    while (idx !== -1 && guard++ < 200) {
+      const g1 = readBalancedGroup(out, idx + cmd.length);
+      if (!g1) break;
+      let j = g1.end;
+      while (j < out.length && out[j] === ' ') j++;
+      const g2 = readBalancedGroup(out, j);
+      if (!g2) break;
+      const rep = formatter(g1.content, g2.content);
+      out = out.slice(0, idx) + rep + out.slice(g2.end);
+      idx = out.indexOf(cmd + '{');
+    }
+    return out;
+  }
+
+  function replaceCmd1(str, cmd, formatter) {
+    let out = str;
+    let idx = out.indexOf(cmd + '{');
+    let guard = 0;
+    while (idx !== -1 && guard++ < 200) {
+      const g1 = readBalancedGroup(out, idx + cmd.length);
+      if (!g1) break;
+      const rep = formatter(g1.content);
+      out = out.slice(0, idx) + rep + out.slice(g1.end);
+      idx = out.indexOf(cmd + '{');
+    }
+    return out;
+  }
+
+  function texToWordHtml(rawTex) {
+    let s = String(rawTex || '').trim();
+    s = s.replace(/\^\{\\circ\}|\^\\circ/g, '°');
+    s = s.replace(/\\begin\{cases\}|\\end\{cases\}/g, '');
+    s = s.replace(/\\begin\{[a-zA-Z*]+\}|\\end\{[a-zA-Z*]+\}/g, '');
+
+    const map = {
+      '\\Longleftrightarrow': '⇔',
+      '\\Leftrightarrow': '⇔',
+      '\\leftrightarrow': '↔',
+      '\\Rightarrow': '⇒',
+      '\\implies': '⇒',
+      '\\parallel': '∥',
+      '\\subseteq': '⊆',
+      '\\triangle': '△',
+      '\\approx': '≈',
+      '\\forall': '∀',
+      '\\exists': '∃',
+      '\\notin': '∉',
+      '\\subset': '⊂',
+      '\\infty': '∞',
+      '\\angle': '∠',
+      '\\times': '×',
+      '\\Delta': 'Δ',
+      '\\delta': 'δ',
+      '\\alpha': 'α',
+      '\\theta': 'θ',
+      '\\varphi': 'φ',
+      '\\cdots': '⋯',
+      '\\ldots': '…',
+      '\\mathbb{R}': 'ℝ',
+      '\\mathbb{Z}': 'ℤ',
+      '\\mathbb{N}': 'ℕ',
+      '\\perp': '⊥',
+      '\\beta': 'β',
+      '\\gamma': 'γ',
+      '\\cdot': '·',
+      '\\circ': '°',
+      '\\dots': '…',
+      '\\quad': ' ',
+      '\\qquad': '  ',
+      '\\left': '',
+      '\\right': '',
+      '\\cap': '∩',
+      '\\cup': '∪',
+      '\\div': '÷',
+      '\\neq': '≠',
+      '\\leq': '≤',
+      '\\geq': '≥',
+      '\\to': '→',
+      '\\pi': 'π',
+      '\\pm': '±',
+      '\\le': '≤',
+      '\\ge': '≥',
+      '\\ne': '≠',
+      '\\in': '∈',
+      '\\ ': ' ',
+    };
+
+    const sortedKeys = Object.keys(map).sort((a, b) => b.length - a.length);
+    sortedKeys.forEach((k) => {
+      s = s.split(k).join(map[k]);
+    });
+
+    // Standard math functions (strip backslash)
+    s = s.replace(/\\(arcsin|arccos|arctan|sin|cos|tan|cot|sec|csc|lim|log|ln|lg|max|min|sup|inf|det|deg)(?![a-zA-Z])/g, '$1');
+
+    // Text commands
+    s = replaceCmd1(s, '\\text', (a) => a);
+    s = replaceCmd1(s, '\\textbf', (a) => `<b>${a}</b>`);
+    s = replaceCmd1(s, '\\mathrm', (a) => a);
+
+    // Roots: \sqrt[n]{x} and \sqrt{x}
+    s = s.replace(/\\sqrt\[([^\]]+)\]\{([^{}]+)\}/g, '<sup>$1</sup>√($2)');
+    s = replaceCmd1(s, '\\sqrt', (a) => (/^[a-zA-Z0-9]+$/.test(a.trim()) ? `√${a}` : `√(${a})`));
+
+    // Fractions (supports nested braces like \frac{\sqrt{3}}{2} or \frac{u_{n+1}}{u_n})
+    const formatFrac = (num, den) => {
+      const n = num.trim();
+      const d = den.trim();
+      const simpleN = /^[a-zA-Z0-9√°π]+$/.test(n) || /^([a-zA-Z])_\{[^{}]+\}$/.test(n);
+      const simpleD = /^[a-zA-Z0-9√°π]+$/.test(d) || /^([a-zA-Z])_\{[^{}]+\}$/.test(d);
+      return `${simpleN ? n : `(${n})`}/${simpleD ? d : `(${d})`}`;
+    };
+    s = replaceCmd2(s, '\\dfrac', formatFrac);
+    s = replaceCmd2(s, '\\tfrac', formatFrac);
+    s = replaceCmd2(s, '\\frac', formatFrac);
+
+    // Superscripts & subscripts (nested-brace safe)
+    s = replaceCmd1(s, '^', (a) => `<sup>${a}</sup>`);
+    s = s.replace(/\^([a-zA-Z0-9*°])/g, '<sup>$1</sup>');
+    s = replaceCmd1(s, '_', (a) => `<sub>${a}</sub>`);
+    s = s.replace(/_([a-zA-Z0-9])/g, '<sub>$1</sub>');
+
+    s = s.replace(/\\\\/g, '; ').replace(/&/g, ' ').replace(/\s{2,}/g, ' ');
+    return s;
+  }
+
+  function svgDataUriToPng(src) {
+    return new Promise((resolve) => {
+      if (!src || !src.startsWith('data:image/svg+xml')) {
+        resolve(src);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const w = img.naturalWidth || 480;
+          const h = img.naturalHeight || 300;
+          const canvas = document.createElement('canvas');
+          canvas.width = w * 2;
+          canvas.height = h * 2;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/png'));
+        } catch {
+          resolve(src);
+        }
+      };
+      img.onerror = () => resolve(src);
+      img.src = src;
+    });
+  }
+
+  async function exportCurrentViewToWord() {
+    const container = document.querySelector('.page-container');
+    if (!container) return;
+
+    const clone = container.cloneNode(true);
+    clone
+      .querySelectorAll(
+        '.breadcrumb, .toc-box, .pill-row, .btn-print-hide, button, .quiz-sticky .timer-pill, [data-toggle-bookmark], [data-toggle-done], .exam-palette',
+      )
+      .forEach((el) => el.remove());
+
+    const ommlPlaceholders = [];
+    clone.querySelectorAll('.katex').forEach((kEl) => {
+      const ann = kEl.querySelector('annotation[encoding="application/x-tex"]');
+      const tex = ann ? ann.textContent : kEl.textContent;
+      const isDisplay = Boolean(kEl.closest('.katex-display'));
+      const omml = latexToOmml(tex, isDisplay);
+      const fallback = `<![if !msEquation]><span style="font-family:'Cambria Math','Times New Roman',serif;">${texToWordHtml(tex)}</span><![endif]>`;
+      const token = `@@OMML_EQ_${ommlPlaceholders.length}@@`;
+      ommlPlaceholders.push(`${omml}${fallback}`);
+      const marker = document.createTextNode(token);
+      if (isDisplay && kEl.parentElement && kEl.parentElement.classList.contains('katex-display')) {
+        kEl.parentElement.replaceWith(marker);
+      } else {
+        kEl.replaceWith(marker);
+      }
+    });
+
+    const imgs = Array.from(clone.querySelectorAll('img'));
+    await Promise.all(
+      imgs.map(async (img) => {
+        const src = img.getAttribute('src') || '';
+        const png = await svgDataUriToPng(src);
+        img.setAttribute('src', png);
+        img.style.maxWidth = '540px';
+        img.style.height = 'auto';
+      }),
+    );
+
+    const titleEl = clone.querySelector('h1') || clone.querySelector('[style*="font-weight:800"]');
+    const rawTitle = titleEl ? titleEl.textContent.trim() : 'tai-lieu-on-tap';
+    const safeName =
+      rawTitle
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'tai-lieu-on-tap';
+
+    let bodyHtml = clone.innerHTML;
+    ommlPlaceholders.forEach((eqHtml, idx) => {
+      bodyHtml = bodyHtml.replace(`@@OMML_EQ_${idx}@@`, eqHtml);
+    });
+
+    const wordDoc = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office"
+            xmlns:w="urn:schemas-microsoft-com:office:word"
+            xmlns:m="http://schemas.microsoft.com/office/2004/12/omml"
+            xmlns="http://www.w3.org/TR/REC-html40">
+      <head>
+        <meta charset="utf-8" />
+        <title>${escHtml(rawTitle)}</title>
+        <style>
+          @page { size: A4; margin: 2cm; }
+          body { font-family: "Times New Roman", serif; font-size: 13pt; line-height: 1.5; color: #111827; }
+          h1 { font-size: 18pt; color: #1e3a8a; margin-bottom: 6pt; }
+          h2 { font-size: 15pt; color: #1e40af; margin-top: 14pt; margin-bottom: 6pt; }
+          h3 { font-size: 13.5pt; color: #1d4ed8; margin-top: 12pt; margin-bottom: 4pt; }
+          table { border-collapse: collapse; width: 100%; margin: 8pt 0; }
+          th, td { border: 1px solid #94a3b8; padding: 5pt 8pt; text-align: left; }
+          th { background-color: #f1f5f9; }
+          blockquote { border-left: 3pt solid #2563eb; padding-left: 10pt; margin: 8pt 0; background: #f8fafc; }
+          .card { border: 1px solid #e2e8f0; padding: 10pt; margin-bottom: 10pt; }
+          .badge { display: inline-block; padding: 2pt 6pt; background: #eef2ff; color: #3730a3; font-size: 10pt; margin-right: 4pt; }
+        </style>
+      </head>
+      <body>
+        ${bodyHtml}
+      </body>
+      </html>
+    `;
+
+    const blob = new Blob(['\ufeff', wordDoc], { type: 'application/msword;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeName}.doc`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Đã xuất file Word: ${safeName}.doc`, 'success');
   }
 
   function bindEvents() {
@@ -3877,6 +4417,16 @@
         if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
       };
     });
+
+    // Print / PDF & Export Word (.doc)
+    const printBtn = document.getElementById('btn-print-lesson') || document.getElementById('btn-print-quiz');
+    if (printBtn) {
+      printBtn.onclick = () => window.print();
+    }
+    const wordBtn = document.getElementById('btn-export-word-lesson') || document.getElementById('btn-export-word-quiz');
+    if (wordBtn) {
+      wordBtn.onclick = () => exportCurrentViewToWord();
+    }
 
     // Quiz bindings
     ROOT.querySelectorAll('[data-sc-q]').forEach((el) => {

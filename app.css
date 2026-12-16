@@ -1386,3 +1386,69 @@ button, input {
 .class-chip-btn:hover {
   color: var(--danger-text);
 }
+
+/* ── Print / PDF Styles ───────────────────────────────────────────────────── */
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 14mm 16mm 14mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    font-size: 13px !important;
+  }
+
+  .sidebar,
+  .topbar,
+  .breadcrumb,
+  .pill-row,
+  .toc-box,
+  .btn-print-hide,
+  .quiz-sticky .timer-pill,
+  .quiz-sticky button,
+  .modal-backdrop,
+  .toast,
+  [data-toggle-bookmark],
+  [data-toggle-done],
+  footer {
+    display: none !important;
+  }
+
+  .app-shell,
+  .main,
+  .main-col,
+  .content,
+  .page-container,
+  .lesson-grid {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .card {
+    box-shadow: none !important;
+    border: 1px solid #d1d5db !important;
+    background: #ffffff !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .prose img,
+  .question-figure img,
+  figure,
+  table {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    max-width: 100% !important;
+  }
+
+  .quiz-sticky {
+    position: static !important;
+    box-shadow: none !important;
+    margin-bottom: 12px !important;
+  }
+}
