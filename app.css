@@ -57,8 +57,8 @@ html, body {
   background: var(--bg);
   color: var(--text);
   font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  font-size: 14px;
-  line-height: 1.55;
+  font-size: 16px;
+  line-height: 1.65;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -243,6 +243,20 @@ button, input {
   gap: 12px;
 }
 
+.topbar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.topbar-back-btn {
+  padding: 7px 14px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
 .mobile-menu-btn {
   display: none;
   border: 1px solid var(--border);
@@ -268,7 +282,7 @@ button, input {
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text);
-  font-size: 14px;
+  font-size: 15px;
   outline: none;
   transition: border-color 0.15s, background 0.15s;
 }
@@ -342,13 +356,13 @@ button, input {
 }
 
 .search-hit-title {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   display: block;
 }
 
 .search-hit-sub {
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--text-muted);
 }
 
@@ -481,7 +495,7 @@ button, input {
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   cursor: pointer;
   transition: all 0.15s;
@@ -504,7 +518,7 @@ button, input {
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-muted);
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -519,10 +533,10 @@ button, input {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 9px 16px;
+  padding: 10px 16px;
   border-radius: 12px;
   border: 1px solid transparent;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   cursor: pointer;
   transition: all 0.15s;
@@ -573,9 +587,9 @@ button, input {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: 8px;
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 700;
 }
 
@@ -624,13 +638,13 @@ button, input {
 
 .subject-title {
   margin: 10px 0 4px;
-  font-size: 16px;
+  font-size: 17.5px;
   font-weight: 800;
 }
 
 .subject-desc {
   margin: 0;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--text-muted);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -641,7 +655,7 @@ button, input {
 .subject-footer {
   border-top: 1px solid var(--border);
   padding-top: 12px;
-  font-size: 13.5px;
+  font-size: 14.5px;
   color: var(--text-muted);
 }
 
@@ -659,13 +673,26 @@ button, input {
   background: var(--primary);
 }
 
-/* Breadcrumb */
+/* Back Bar & Breadcrumb */
+.page-back-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.btn-back {
+  padding: 8px 14px;
+  font-size: 14.5px;
+}
+
 .breadcrumb {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--text-muted);
   font-weight: 600;
 }
@@ -709,7 +736,7 @@ button, input {
   display: block;
   padding: 5px 8px;
   border-radius: 8px;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--text-muted);
 }
 
@@ -729,7 +756,7 @@ button, input {
 }
 
 .prose h2 {
-  font-size: 20px;
+  font-size: 22px;
   margin: 28px 0 12px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border);
@@ -740,21 +767,21 @@ button, input {
 }
 
 .prose h3 {
-  font-size: 16.5px;
+  font-size: 18.5px;
   margin: 20px 0 8px;
 }
 
 .prose p {
-  font-size: 15.5px;
-  line-height: 1.75;
+  font-size: 17px;
+  line-height: 1.8;
   margin: 0 0 12px;
 }
 
 .prose ul, .prose ol {
   margin: 0 0 14px;
   padding-left: 22px;
-  font-size: 15.5px;
-  line-height: 1.75;
+  font-size: 17px;
+  line-height: 1.8;
 }
 
 .prose li {
@@ -767,7 +794,7 @@ button, input {
   border-left: 4px solid var(--primary);
   background: var(--primary-soft);
   border-radius: 0 12px 12px 0;
-  font-size: 14.5px;
+  font-size: 16px;
 }
 
 .prose blockquote p:last-child {
@@ -778,7 +805,7 @@ button, input {
   width: 100%;
   border-collapse: collapse;
   margin: 16px 0;
-  font-size: 14px;
+  font-size: 15.5px;
   border: 1px solid var(--border);
   border-radius: 10px;
   overflow: hidden;
@@ -813,7 +840,7 @@ button, input {
   padding: 14px 16px;
   border-radius: 12px;
   overflow-x: auto;
-  font-size: 13px;
+  font-size: 14.5px;
   margin: 14px 0;
 }
 
@@ -845,9 +872,9 @@ button, input {
 }
 
 .timer-pill {
-  padding: 7px 13px;
+  padding: 8px 14px;
   border-radius: 11px;
-  font-size: 14px;
+  font-size: 15.5px;
   font-weight: 800;
   background: var(--surface-2);
 }
@@ -866,13 +893,13 @@ button, input {
 
 .q-nav-btn {
   position: relative;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text);
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -922,15 +949,15 @@ button, input {
 .option-btn {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 12px;
+  padding: 14px 16px;
   border-radius: 13px;
   border: 1.5px solid var(--border);
   background: var(--surface);
   color: var(--text);
   text-align: left;
-  font-size: 15px;
-  line-height: 1.55;
+  font-size: 16.5px;
+  line-height: 1.6;
   cursor: pointer;
   transition: all 0.14s;
 }
@@ -956,15 +983,15 @@ button, input {
 }
 
 .option-letter {
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   border-radius: 8px;
   background: var(--surface-2);
   color: var(--text);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 800;
   flex-shrink: 0;
 }
@@ -999,8 +1026,8 @@ button, input {
 
 .tf-text {
   flex: 1 1 320px;
-  font-size: 15px;
-  line-height: 1.55;
+  font-size: 16.5px;
+  line-height: 1.6;
 }
 
 .tf-actions {
@@ -1010,12 +1037,12 @@ button, input {
 }
 
 .tf-choice {
-  padding: 6px 12px;
+  padding: 7px 14px;
   border-radius: 9px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -1028,13 +1055,13 @@ button, input {
 
 .short-input {
   width: 100%;
-  max-width: 340px;
-  padding: 10px 14px;
+  max-width: 400px;
+  padding: 11px 15px;
   border-radius: 12px;
   border: 1.5px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   outline: none;
 }
@@ -1045,12 +1072,12 @@ button, input {
 
 .explain-box {
   margin-top: 14px;
-  padding: 12px 14px;
+  padding: 14px 16px;
   border-radius: 12px;
   border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
   background: var(--primary-soft);
-  font-size: 14px;
-  line-height: 1.65;
+  font-size: 15.5px;
+  line-height: 1.7;
 }
 
 /* 3D Flashcards */
@@ -1099,9 +1126,9 @@ button, input {
 
 .flashcard-body {
   text-align: center;
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 700;
-  line-height: 1.6;
+  line-height: 1.65;
   overflow-y: auto;
   margin: auto 0;
 }
@@ -1110,12 +1137,12 @@ button, input {
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .data-table th {
   text-align: left;
-  font-size: 12.5px;
+  font-size: 13px;
   text-transform: uppercase;
   color: var(--text-muted);
   padding: 10px 12px;
@@ -1338,7 +1365,7 @@ button, input {
 
 .figure-caption {
   margin-top: 8px;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
   color: #475569;
 }
@@ -1387,6 +1414,98 @@ button, input {
   color: var(--danger-text);
 }
 
+/* Document Folder Tree */
+.doc-tree {
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+
+.doc-tree-node {
+  margin: 4px 0;
+}
+
+.doc-tree-children {
+  margin-left: 14px;
+  padding-left: 16px;
+  border-left: 2px dashed var(--border);
+}
+
+.doc-tree-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 11px;
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--text);
+  list-style: none;
+  transition: background 0.14s;
+}
+
+.doc-tree-summary::-webkit-details-marker {
+  display: none;
+}
+
+.doc-tree-summary:hover {
+  background: var(--surface-2);
+}
+
+.doc-tree-summary-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.doc-tree-caret {
+  display: inline-block;
+  width: 16px;
+  font-size: 12px;
+  color: var(--text-muted);
+  transition: transform 0.15s;
+  flex-shrink: 0;
+}
+
+details[open] > .doc-tree-summary .doc-tree-caret {
+  transform: rotate(90deg);
+}
+
+.doc-tree-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  margin: 3px 0;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  color: var(--text);
+  transition: background 0.14s, border-color 0.14s;
+}
+
+.doc-tree-item:hover {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+
+.doc-tree-item-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.doc-tree-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
 /* ── Print / PDF Styles ───────────────────────────────────────────────────── */
 @media print {
   @page {
@@ -1402,6 +1521,7 @@ button, input {
 
   .sidebar,
   .topbar,
+  .page-back-bar,
   .breadcrumb,
   .pill-row,
   .toc-box,

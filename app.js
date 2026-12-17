@@ -119,6 +119,27 @@
     return auth.users.find((u) => u.id === auth.currentUserId) || null;
   }
 
+  function getStudentGradeScope() {
+    const user = getCurrentUser();
+    return user && user.role === 'student' && user.grade ? user.grade : null;
+  }
+
+  function renderGradeRestrictedCard(targetGrade) {
+    const scope = getStudentGradeScope();
+    const userGradeLabel = scope ? scope.replace('lop-', 'Khối ') : '';
+    const targetGradeLabel = targetGrade ? targetGrade.replace('lop-', 'Khối ') : 'khác';
+    return `
+      ${renderBackBar(`#/khoi/${scope || 'lop-10'}`, `Quay lại ${userGradeLabel || 'Trang chủ'}`)}
+      <div class="card" style="max-width:600px;margin:20px auto;text-align:center;padding:30px 24px;">
+        <div style="font-size:38px;margin-bottom:10px;">🔒</div>
+        <h2 style="margin:0 0 8px;font-size:20px;font-weight:800;">Nội dung thuộc ${escHtml(targetGradeLabel)}</h2>
+        <p style="margin:0 0 18px;font-size:15px;color:var(--text-muted);">
+          Tài khoản học sinh của bạn thuộc <strong>${escHtml(userGradeLabel)}</strong>, hệ thống chỉ hiển thị tài liệu và đề thi của ${escHtml(userGradeLabel)}.
+        </p>
+        <a href="#/khoi/${escHtml(scope || 'lop-10')}" class="btn btn-primary">📚 Về tài liệu ${escHtml(userGradeLabel)}</a>
+      </div>`;
+  }
+
   function getInitials(name) {
     const parts = String(name || 'U').trim().split(/\s+/);
     if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
@@ -540,6 +561,8 @@
     teacherGradeFilter: 'all',
     teacherClassFilter: 'all',
     teacherSearch: '',
+    statsStatusFilter: 'all',
+    statsSubjectFilter: 'all',
     teacherMsg: null,
     classMgrGradeId: 'lop-11',
     bulkAccGradeId: 'lop-11',
@@ -949,10 +972,34 @@
     return { page: 'dashboard', grade: ui.selectedGrade };
   }
 
+  let navHistory = [window.location.hash || '#/'];
+  let isGoingBack = false;
+
   function navigate(hashPath) {
     ui.sidebarOpen = false;
     ui.searchOpen = false;
     window.location.hash = hashPath;
+  }
+
+  function renderBackBar(fallbackHash, label, extraHtml = '') {
+    return extraHtml ? `<div class="page-back-bar">${extraHtml}</div>` : '';
+  }
+
+  function getBackFallbackForRoute(route) {
+    if (route.page === 'subject') return `#/khoi/${route.grade}`;
+    if (route.page === 'lesson') return `#/mon/${route.grade}/${route.subjectSlug}`;
+    if (route.page === 'exam') return '#/de-thi';
+    if (
+      route.page === 'exams-hub' ||
+      route.page === 'progress' ||
+      route.page === 'guide' ||
+      route.page === 'auth' ||
+      route.page === 'teacher' ||
+      (route.page === 'dashboard' && window.location.hash.includes('/khoi/'))
+    ) {
+      return '#/';
+    }
+    return null;
   }
 
   // ---------- Quiz & Flashcard Helpers ----------
@@ -1102,25 +1149,29 @@
     const q = ui.searchQuery.trim().toLowerCase();
     if (!ui.searchOpen || !q) return '';
 
+    const gradeScope = getStudentGradeScope();
     const lessons = INDEX.lessons.filter(
       (l) =>
-        l.title.toLowerCase().includes(q) ||
-        l.subjectName.toLowerCase().includes(q) ||
-        l.chapterTitle.toLowerCase().includes(q) ||
-        l.summary.toLowerCase().includes(q) ||
-        (l.tags || []).some((t) => t.toLowerCase().includes(q)),
+        (!gradeScope || l.grade === gradeScope) &&
+        (l.title.toLowerCase().includes(q) ||
+          l.subjectName.toLowerCase().includes(q) ||
+          l.chapterTitle.toLowerCase().includes(q) ||
+          l.summary.toLowerCase().includes(q) ||
+          (l.tags || []).some((t) => t.toLowerCase().includes(q))),
     );
     const exams = INDEX.exams.filter(
       (e) =>
-        e.title.toLowerCase().includes(q) ||
-        e.subjectName.toLowerCase().includes(q) ||
-        (e.tags || []).some((t) => t.toLowerCase().includes(q)),
+        (!gradeScope || e.grade === gradeScope) &&
+        (e.title.toLowerCase().includes(q) ||
+          e.subjectName.toLowerCase().includes(q) ||
+          (e.tags || []).some((t) => t.toLowerCase().includes(q))),
     );
     const subjects = INDEX.subjects.filter(
       (s) =>
-        s.name.toLowerCase().includes(q) ||
-        s.textbookTitle.toLowerCase().includes(q) ||
-        s.description.toLowerCase().includes(q),
+        (!gradeScope || s.grade === gradeScope) &&
+        (s.name.toLowerCase().includes(q) ||
+          s.textbookTitle.toLowerCase().includes(q) ||
+          s.description.toLowerCase().includes(q)),
     );
 
     if (!lessons.length && !exams.length && !subjects.length) {
@@ -1173,6 +1224,7 @@
     if (user) {
       const isTeacher = user.role === 'teacher';
       return `
+        ${renderBackBar('#/', 'Quay lại Trang chủ')}
         <div class="auth-wrap">
           <div class="card">
             <div style="display:flex;align-items:center;gap:14px;margin-bottom:18px;">
@@ -1217,6 +1269,7 @@
     const isRegister = ui.authMode === 'register';
 
     return `
+      ${renderBackBar('#/', 'Quay lại Trang chủ')}
       <div class="auth-wrap">
         <div class="card">
           <div style="text-align:center;margin-bottom:18px;">
@@ -1440,6 +1493,7 @@
     const user = getCurrentUser();
     if (!user || user.role !== 'teacher') {
       return `
+        ${renderBackBar('#/', 'Quay lại Trang chủ')}
         <div class="card" style="max-width:560px;margin:24px auto;text-align:center;">
           <div style="font-size:40px;margin-bottom:8px;">🔒</div>
           <h1 style="margin:0 0 8px;font-size:20px;font-weight:800;">Khu vực dành riêng cho Giáo viên</h1>
@@ -1569,6 +1623,257 @@
                     .join('')}
                 </tbody></table></div>`
           }
+        </div>
+      `;
+    } else if (ui.teacherTab === 'stats') {
+      const subjectNames = Array.from(new Set(allAttempts.map((a) => a.subjectName).filter(Boolean))).sort();
+      const statsAttempts =
+        ui.statsSubjectFilter === 'all'
+          ? allAttempts
+          : allAttempts.filter((a) => a.subjectName === ui.statsSubjectFilter);
+
+      const didAttemptCount = filteredStudents.filter((st) => st.quizHistory.length > 0).length;
+      const notAttemptCount = filteredStudents.length - didAttemptCount;
+      const participationPct = filteredStudents.length
+        ? Math.round((didAttemptCount / filteredStudents.length) * 100)
+        : 0;
+      const maxScore = statsAttempts.length
+        ? Math.max(...statsAttempts.map((a) => Number(a.scoreTen) || 0)).toFixed(2)
+        : '--';
+
+      // Phổ điểm 4 mức
+      const buckets = [
+        { label: 'Giỏi / Xuất sắc (8.0 – 10)', color: '#10b981', count: statsAttempts.filter((a) => a.scoreTen >= 8).length },
+        { label: 'Khá (6.5 – 7.9)', color: '#3b82f6', count: statsAttempts.filter((a) => a.scoreTen >= 6.5 && a.scoreTen < 8).length },
+        { label: 'Trung bình (5.0 – 6.4)', color: '#f59e0b', count: statsAttempts.filter((a) => a.scoreTen >= 5 && a.scoreTen < 6.5).length },
+        { label: 'Cần cố gắng (< 5.0)', color: '#ef4444', count: statsAttempts.filter((a) => a.scoreTen < 5).length },
+      ];
+      const totalB = statsAttempts.length || 1;
+
+      // Thống kê theo Lớp
+      const classMap = new Map();
+      filteredStudents.forEach((st) => {
+        const cls = st.className || 'Chưa phân lớp';
+        if (!classMap.has(cls)) {
+          classMap.set(cls, { className: cls, grade: st.grade, total: 0, active: 0, attempts: 0, scoreSum: 0 });
+        }
+        const row = classMap.get(cls);
+        row.total += 1;
+        const stAttempts =
+          ui.statsSubjectFilter === 'all'
+            ? st.quizHistory
+            : st.quizHistory.filter((h) => h.subjectName === ui.statsSubjectFilter);
+        if (stAttempts.length > 0) {
+          row.active += 1;
+          row.attempts += stAttempts.length;
+          row.scoreSum += stAttempts.reduce((s, x) => s + (Number(x.scoreTen) || 0), 0);
+        }
+      });
+      const classStats = Array.from(classMap.values()).sort((a, b) => a.className.localeCompare(b.className));
+
+      // Thống kê theo Môn học
+      const subjMap = new Map();
+      statsAttempts.forEach((a) => {
+        const name = a.subjectName || 'Khác';
+        if (!subjMap.has(name)) subjMap.set(name, { subjectName: name, attempts: 0, scoreSum: 0, max: 0, students: new Set() });
+        const sRow = subjMap.get(name);
+        sRow.attempts += 1;
+        sRow.scoreSum += Number(a.scoreTen) || 0;
+        if (a.scoreTen > sRow.max) sRow.max = a.scoreTen;
+        sRow.students.add(a.studentName + '|' + a.className);
+      });
+      const subjStats = Array.from(subjMap.values()).sort((a, b) => b.attempts - a.attempts);
+
+      // Lọc danh sách theo dõi học sinh
+      const trackedStudents = filteredStudents.filter((st) => {
+        if (ui.statsStatusFilter === 'active') return st.quizHistory.length > 0;
+        if (ui.statsStatusFilter === 'inactive') return st.quizHistory.length === 0;
+        return true;
+      });
+
+      tabBody = `
+        <div class="stat-grid-4">
+          <div class="card">
+            <div style="font-size:12px;color:var(--text-muted);font-weight:600;">✅ Tỉ lệ HS đã làm bài</div>
+            <div style="font-size:24px;font-weight:800;margin-top:4px;color:var(--success-text);">${participationPct}%</div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${didAttemptCount}/${filteredStudents.length} học sinh</div>
+          </div>
+          <div class="card">
+            <div style="font-size:12px;color:var(--text-muted);font-weight:600;">⏳ HS chưa làm bài nào</div>
+            <div style="font-size:24px;font-weight:800;margin-top:4px;color:var(--warning-text);">${notAttemptCount}</div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Cần nhắc nhở ôn tập</div>
+          </div>
+          <div class="card">
+            <div style="font-size:12px;color:var(--text-muted);font-weight:600;">📝 Tổng lượt nộp bài</div>
+            <div style="font-size:24px;font-weight:800;margin-top:4px;">${statsAttempts.length}</div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Điểm TB: ${statsAttempts.length ? (statsAttempts.reduce((s, a) => s + a.scoreTen, 0) / statsAttempts.length).toFixed(2) : '--'}</div>
+          </div>
+          <div class="card">
+            <div style="font-size:12px;color:var(--text-muted);font-weight:600;">🏅 Điểm cao nhất</div>
+            <div style="font-size:24px;font-weight:800;margin-top:4px;color:var(--primary-text);">${maxScore}</div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Thang điểm 10 (CT 2018)</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row-between" style="margin-bottom:14px;">
+            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+              <input type="text" class="form-input" id="teacher-search-input" style="width:200px;" value="${escHtml(ui.teacherSearch)}" placeholder="Tìm học sinh, lớp..." />
+              <div class="segmented">
+                <button type="button" class="segmented-btn ${ui.teacherGradeFilter === 'all' ? 'active' : ''}" data-teacher-grade="all">Tất cả</button>
+                ${schoolClasses
+                  .map(
+                    (g) =>
+                      `<button type="button" class="segmented-btn ${ui.teacherGradeFilter === g.id ? 'active' : ''}" data-teacher-grade="${escHtml(g.id)}">${escHtml(g.name)}</button>`,
+                  )
+                  .join('')}
+              </div>
+              <select class="form-select" id="teacher-class-filter" style="width:145px;">
+                <option value="all" ${ui.teacherClassFilter === 'all' ? 'selected' : ''}>Tất cả lớp</option>
+                ${availableFilterClasses
+                  .map(
+                    (c) =>
+                      `<option value="${escHtml(c)}" ${ui.teacherClassFilter === c ? 'selected' : ''}>Lớp ${escHtml(c)}</option>`,
+                  )
+                  .join('')}
+              </select>
+              <select class="form-select" id="stats-subject-filter" style="width:170px;">
+                <option value="all" ${ui.statsSubjectFilter === 'all' ? 'selected' : ''}>Tất cả môn học</option>
+                ${subjectNames
+                  .map(
+                    (s) =>
+                      `<option value="${escHtml(s)}" ${ui.statsSubjectFilter === s ? 'selected' : ''}>${escHtml(s)}</option>`,
+                  )
+                  .join('')}
+              </select>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-secondary btn-print-hide" id="btn-print-stats">🖨️ In / PDF</button>
+              <button type="button" class="btn btn-success btn-print-hide" id="btn-export-stats-csv">📊 Xuất thống kê (.csv)</button>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;">
+            <div style="padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2);">
+              <h3 style="margin:0 0 12px;font-size:15px;font-weight:800;">📊 Phổ điểm kết quả làm bài (${statsAttempts.length} lượt)</h3>
+              ${buckets
+                .map((b) => {
+                  const pct = statsAttempts.length ? Math.round((b.count / totalB) * 100) : 0;
+                  return `
+                    <div style="margin-bottom:10px;">
+                      <div class="row-between" style="font-size:13px;margin-bottom:4px;">
+                        <span>${escHtml(b.label)}</span>
+                        <strong>${b.count} lượt (${pct}%)</strong>
+                      </div>
+                      <div style="height:10px;border-radius:999px;background:var(--border);overflow:hidden;">
+                        <div style="height:100%;width:${pct}%;background:${b.color};border-radius:999px;transition:width 0.3s;"></div>
+                      </div>
+                    </div>`;
+                })
+                .join('')}
+            </div>
+
+            <div style="padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2);">
+              <h3 style="margin:0 0 12px;font-size:15px;font-weight:800;">📚 Thống kê theo Môn học</h3>
+              ${
+                subjStats.length === 0
+                  ? '<p style="margin:0;font-size:13.5px;color:var(--text-muted);">Chưa có dữ liệu làm bài theo môn học.</p>'
+                  : `<div style="overflow-x:auto;"><table class="data-table"><thead><tr><th>Môn học</th><th>HS tham gia</th><th>Lượt nộp</th><th>Điểm TB</th><th>Cao nhất</th></tr></thead><tbody>
+                      ${subjStats
+                        .map(
+                          (s) => `<tr>
+                            <td><strong>${escHtml(s.subjectName)}</strong></td>
+                            <td>${s.students.size}</td>
+                            <td>${s.attempts}</td>
+                            <td><span class="badge badge-primary">${(s.scoreSum / s.attempts).toFixed(2)}</span></td>
+                            <td>${s.max.toFixed(2)}</td>
+                          </tr>`,
+                        )
+                        .join('')}
+                    </tbody></table></div>`
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin:0 0 10px;font-size:15.5px;font-weight:800;">🏫 Thống kê tiến độ theo Lớp (${classStats.length} lớp)</h3>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead><tr><th>Lớp</th><th>Khối</th><th>Sĩ số</th><th>Đã làm bài</th><th>Chưa làm</th><th>Tỉ lệ tham gia</th><th>Tổng lượt nộp</th><th>Điểm TB lớp</th></tr></thead>
+              <tbody>
+                ${
+                  classStats.length === 0
+                    ? '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);">Chưa có dữ liệu lớp học.</td></tr>'
+                    : classStats
+                        .map((c) => {
+                          const pct = c.total ? Math.round((c.active / c.total) * 100) : 0;
+                          const cAvg = c.attempts ? (c.scoreSum / c.attempts).toFixed(2) : '--';
+                          return `<tr>
+                            <td><strong>${escHtml(c.className)}</strong></td>
+                            <td>${escHtml(getGradeLabel(c.grade))}</td>
+                            <td>${c.total}</td>
+                            <td><span class="badge badge-success">${c.active}</span></td>
+                            <td><span class="badge ${c.total - c.active > 0 ? 'badge-warning' : 'badge-muted'}">${c.total - c.active}</span></td>
+                            <td style="min-width:140px;">
+                              <div style="display:flex;align-items:center;gap:8px;">
+                                <div style="flex:1;height:8px;border-radius:999px;background:var(--border);overflow:hidden;">
+                                  <div style="height:100%;width:${pct}%;background:var(--primary);border-radius:999px;"></div>
+                                </div>
+                                <span style="font-size:12px;font-weight:700;">${pct}%</span>
+                              </div>
+                            </td>
+                            <td>${c.attempts}</td>
+                            <td>${cAvg === '--' ? '<span class="badge badge-muted">--</span>' : `<span class="badge badge-primary">${cAvg}</span>`}</td>
+                          </tr>`;
+                        })
+                        .join('')
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row-between" style="margin-bottom:12px;">
+            <h3 style="margin:0;font-size:15.5px;font-weight:800;">👨‍🎓 Danh sách theo dõi từng học sinh (${trackedStudents.length})</h3>
+            <select class="form-select" id="stats-status-filter" style="width:190px;">
+              <option value="all" ${ui.statsStatusFilter === 'all' ? 'selected' : ''}>Tất cả trạng thái</option>
+              <option value="active" ${ui.statsStatusFilter === 'active' ? 'selected' : ''}>✅ Đã làm bài (${didAttemptCount})</option>
+              <option value="inactive" ${ui.statsStatusFilter === 'inactive' ? 'selected' : ''}>⏳ Chưa làm bài (${notAttemptCount})</option>
+            </select>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead><tr><th>Học sinh</th><th>Lớp</th><th>Bài đã học</th><th>Lượt làm bài</th><th>Điểm cao nhất</th><th>Điểm TB</th><th>Lần làm gần nhất</th><th>Trạng thái</th></tr></thead>
+              <tbody>
+                ${
+                  trackedStudents.length === 0
+                    ? '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);">Không có học sinh nào khớp bộ lọc.</td></tr>'
+                    : trackedStudents
+                        .map((st) => {
+                          const sortedH = [...st.quizHistory].sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
+                          const latest = sortedH[0];
+                          const best = st.quizHistory.length ? Math.max(...st.quizHistory.map((x) => Number(x.scoreTen) || 0)).toFixed(2) : '--';
+                          const avg = st.quizHistory.length
+                            ? (st.quizHistory.reduce((s, x) => s + x.scoreTen, 0) / st.quizHistory.length).toFixed(2)
+                            : '--';
+                          return `<tr>
+                            <td><strong>${escHtml(st.fullName)}</strong><div style="font-size:11.5px;color:var(--text-muted);">@${escHtml(st.username)}</div></td>
+                            <td>${escHtml(st.className)}</td>
+                            <td>${st.completedLessons.length}/${INDEX.stats.totalLessons}</td>
+                            <td>${st.quizHistory.length}</td>
+                            <td>${best === '--' ? '--' : `<strong>${best}</strong>`}</td>
+                            <td>${avg === '--' ? '--' : `<span class="badge ${Number(avg) >= 8 ? 'badge-success' : Number(avg) >= 5 ? 'badge-warning' : 'badge-danger'}">${avg}</span>`}</td>
+                            <td style="font-size:12px;color:var(--text-muted);">${latest ? `${escHtml(latest.title)} (${new Date(latest.completedAt).toLocaleDateString('vi-VN')})` : 'Chưa có'}</td>
+                            <td>${st.quizHistory.length > 0 ? '<span class="badge badge-success">Đã làm</span>' : '<span class="badge badge-warning">Chưa làm</span>'}</td>
+                          </tr>`;
+                        })
+                        .join('')
+                }
+              </tbody>
+            </table>
+          </div>
         </div>
       `;
     } else if (ui.teacherTab === 'classes') {
@@ -1910,6 +2215,7 @@
     }
 
     return `
+      ${renderBackBar('#/', 'Quay lại Trang chủ')}
       <div class="card">
         <div class="row-between">
           <div>
@@ -1924,6 +2230,7 @@
 
         <div class="pill-row" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
           <button type="button" class="btn btn-tab ${ui.teacherTab === 'grades' ? 'active' : ''}" data-teacher-tab="grades">📊 Bảng điểm & Học sinh</button>
+          <button type="button" class="btn btn-tab ${ui.teacherTab === 'stats' ? 'active' : ''}" data-teacher-tab="stats">📈 Thống kê làm bài</button>
           <button type="button" class="btn btn-tab ${ui.teacherTab === 'classes' ? 'active' : ''}" data-teacher-tab="classes">🏫 Khối & Lớp (${totalManagedClasses})</button>
           <button type="button" class="btn btn-tab ${ui.teacherTab === 'author' ? 'active' : ''}" data-teacher-tab="author">✏️ Soạn câu hỏi (.json)</button>
           <button type="button" class="btn btn-tab ${ui.teacherTab === 'accounts' ? 'active' : ''}" data-teacher-tab="accounts">👥 Quản lí Tài khoản (${auth.users.length})</button>
@@ -1934,8 +2241,127 @@
     `;
   }
 
+  function renderContentTree(gradeId) {
+    const gradeObj = INDEX.grades.find((g) => g.id === gradeId);
+    const gradeLabel = gradeObj ? gradeObj.name : gradeId.replace('lop-', 'Lớp ');
+    const gradeSubjects = INDEX.subjects.filter(
+      (s) => s.grade === gradeId && (s.lessonCount > 0 || s.examCount > 0),
+    );
+
+    if (!gradeSubjects.length) {
+      return `
+        <section class="card">
+          <h2 style="margin:0;font-size:18px;font-weight:800;">📂 Cây thư mục tài liệu — ${escHtml(gradeLabel)}</h2>
+          <p style="margin:6px 0 0;font-size:14.5px;color:var(--text-muted);">Chưa có tài liệu nào được nạp cho ${escHtml(gradeLabel)}.</p>
+        </section>`;
+    }
+
+    const totalLessons = gradeSubjects.reduce((sum, s) => sum + s.lessonCount, 0);
+    const totalExams = gradeSubjects.reduce((sum, s) => sum + s.examCount, 0);
+
+    return `
+      <section class="card">
+        <div class="row-between" style="margin-bottom:14px;">
+          <div>
+            <h2 style="margin:0;font-size:18px;font-weight:800;">📂 Cây thư mục tài liệu — ${escHtml(gradeLabel)}</h2>
+            <p style="margin:4px 0 0;font-size:14px;color:var(--text-muted);">${gradeSubjects.length} môn có nội dung • ${totalLessons} bài học • ${totalExams} đề thi thử</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary" id="btn-tree-expand-all">📂 Mở tất cả</button>
+            <button type="button" class="btn btn-secondary" id="btn-tree-collapse-all">📁 Thu gọn</button>
+            <a href="#/de-thi" class="btn btn-primary">📝 Kho đề thi (${totalExams})</a>
+          </div>
+        </div>
+
+        <div class="doc-tree" id="doc-tree-root">
+          <details class="doc-tree-node" open>
+            <summary class="doc-tree-summary">
+              <span class="doc-tree-summary-left"><span class="doc-tree-caret">▶</span> 📁 <span>${escHtml(gradeLabel)} (Bộ sách KNTT)</span></span>
+              <span class="badge badge-primary">${gradeSubjects.length} môn • ${totalLessons + totalExams} tài liệu</span>
+            </summary>
+            <div class="doc-tree-children">
+              ${gradeSubjects
+                .map((s) => {
+                  const nonEmptyChapters = s.chapters.filter((c) => c.lessons.length > 0);
+                  const subjItemsCount = s.lessonCount + s.examCount;
+                  return `
+                    <details class="doc-tree-node" open>
+                      <summary class="doc-tree-summary">
+                        <span class="doc-tree-summary-left"><span class="doc-tree-caret">▶</span> ${SUBJECT_EMOJI[s.slug] || '📘'} <span>${escHtml(s.name)} ${s.gradeNumber}</span></span>
+                        <span class="doc-tree-meta">
+                          ${s.lessonCount ? `<span class="badge badge-muted">${s.lessonCount} bài</span>` : ''}
+                          ${s.examCount ? `<span class="badge badge-primary">${s.examCount} đề thi</span>` : ''}
+                          <span class="badge badge-success">${subjItemsCount} tài liệu</span>
+                        </span>
+                      </summary>
+                      <div class="doc-tree-children">
+                        ${nonEmptyChapters
+                          .map(
+                            (ch) => `
+                            <details class="doc-tree-node" open>
+                              <summary class="doc-tree-summary">
+                                <span class="doc-tree-summary-left"><span class="doc-tree-caret">▶</span> 📂 <span>${escHtml(ch.title)}</span></span>
+                                <span class="badge badge-muted">${ch.lessons.length} bài</span>
+                              </summary>
+                              <div class="doc-tree-children">
+                                ${ch.lessons
+                                  .map(
+                                    (l) => `
+                                    <a class="doc-tree-item" href="#/mon/${s.grade}/${s.slug}/${ch.slug}/${l.slug}">
+                                      <span class="doc-tree-item-title">${progress.completedLessons.includes(l.id) ? '✅' : '📄'} <span>${escHtml(l.title)}</span></span>
+                                      <span class="doc-tree-meta">
+                                        ${l.quizCount ? `<span class="badge badge-primary">❓ ${l.quizCount} câu</span>` : ''}
+                                        ${l.flashcardCount ? `<span class="badge badge-warning">🃏 ${l.flashcardCount} thẻ</span>` : ''}
+                                      </span>
+                                    </a>`,
+                                  )
+                                  .join('')}
+                              </div>
+                            </details>`,
+                          )
+                          .join('')}
+                        ${
+                          s.exams.length
+                            ? `<details class="doc-tree-node" open>
+                                <summary class="doc-tree-summary">
+                                  <span class="doc-tree-summary-left"><span class="doc-tree-caret">▶</span> 📝 <span>Đề thi thử & Đề cương</span></span>
+                                  <span class="badge badge-primary">${s.exams.length} đề</span>
+                                </summary>
+                                <div class="doc-tree-children">
+                                  ${s.exams
+                                    .map(
+                                      (ex) => `
+                                      <a class="doc-tree-item" href="#/de-thi/${ex.id}">
+                                        <span class="doc-tree-item-title">📋 <span>${escHtml(ex.title)}</span></span>
+                                        <span class="doc-tree-meta">
+                                          <span class="badge badge-muted">⏱ ${ex.durationMinutes}p</span>
+                                          <span class="badge badge-primary">${ex.questionCount} câu</span>
+                                        </span>
+                                      </a>`,
+                                    )
+                                    .join('')}
+                                </div>
+                              </details>`
+                            : ''
+                        }
+                      </div>
+                    </details>`;
+                })
+                .join('')}
+            </div>
+          </details>
+        </div>
+      </section>
+    `;
+  }
+
   function renderDashboard(activeGrade) {
     const user = getCurrentUser();
+    const gradeScope = getStudentGradeScope();
+    if (gradeScope) {
+      activeGrade = gradeScope;
+      ui.selectedGrade = gradeScope;
+    }
     const subjectsPerGrade = Math.round(INDEX.stats.totalSubjects / INDEX.grades.length);
     const subjects = INDEX.subjects.filter((s) => {
       if (s.grade !== activeGrade) return false;
@@ -1943,6 +2369,20 @@
       if (ui.onlyWithContent && s.lessonCount === 0 && s.examCount === 0) return false;
       return true;
     });
+    const scopedLessons = gradeScope
+      ? INDEX.lessons.filter((l) => l.grade === gradeScope)
+      : INDEX.lessons;
+    const scopedLessonIds = new Set(scopedLessons.map((l) => l.id));
+    const scopedDoneCount = gradeScope
+      ? progress.completedLessons.filter((id) => scopedLessonIds.has(id)).length
+      : progress.completedLessons.length;
+    const scopedTotalLessons = gradeScope ? scopedLessons.length : INDEX.stats.totalLessons;
+    const scopedTotalQuestions = gradeScope
+      ? INDEX.subjects.filter((s) => s.grade === gradeScope).reduce((sum, s) => sum + s.questionCount, 0)
+      : INDEX.stats.totalQuestions;
+    const visibleGrades = gradeScope
+      ? INDEX.grades.filter((g) => g.id === gradeScope)
+      : INDEX.grades;
 
     const avgScore = progress.quizHistory.length
       ? (
@@ -1956,7 +2396,9 @@
         : `Chào ${user.fullName} (${user.className || 'Học sinh'}) — Ôn tập THPT`
       : 'Hệ thống Ôn tập Toàn diện THPT (Lớp 10, 11, 12)';
 
+    const isGradeRoute = window.location.hash.includes('/khoi/');
     return `
+      ${isGradeRoute ? renderBackBar('#/', 'Quay lại Trang chủ') : ''}
       <section class="hero">
         <div class="hero-left">
           <div class="hero-badge">✨ Chương trình GDPT 2018 • Bộ sách Kết nối tri thức với cuộc sống</div>
@@ -1975,16 +2417,16 @@
           }
         </div>
         <div class="hero-stats">
-          <div class="hero-stat"><div class="hero-stat-label">Bài đã học</div><div class="hero-stat-val">${progress.completedLessons.length}/${INDEX.stats.totalLessons}</div></div>
+          <div class="hero-stat"><div class="hero-stat-label">Bài đã học</div><div class="hero-stat-val">${scopedDoneCount}/${scopedTotalLessons}</div></div>
           <div class="hero-stat"><div class="hero-stat-label">Điểm TB</div><div class="hero-stat-val">${avgScore}</div></div>
           <div class="hero-stat"><div class="hero-stat-label">Thẻ đã thuộc</div><div class="hero-stat-val">${progress.masteredCards.length}/${INDEX.stats.totalFlashcards}</div></div>
-          <div class="hero-stat"><div class="hero-stat-label">Kho câu hỏi</div><div class="hero-stat-val">${INDEX.stats.totalQuestions}</div></div>
+          <div class="hero-stat"><div class="hero-stat-label">Kho câu hỏi</div><div class="hero-stat-val">${scopedTotalQuestions}</div></div>
         </div>
       </section>
 
       <div class="row-between">
         <div class="segmented">
-          ${INDEX.grades
+          ${visibleGrades
             .map(
               (g) =>
                 `<button type="button" class="segmented-btn ${activeGrade === g.id ? 'active' : ''}" data-nav="#/khoi/${g.id}">${escHtml(g.name)}</button>`,
@@ -2048,41 +2490,15 @@
             </div>`
       }
 
-      ${
-        INDEX.lessons.length
-          ? `<section class="card">
-              <div class="row-between" style="margin-bottom:14px;">
-                <div>
-                  <h2 style="margin:0;font-size:17px;font-weight:800;">Truy cập nhanh các bài học đã có nội dung (${INDEX.lessons.length})</h2>
-                  <p style="margin:2px 0 0;font-size:12.5px;color:var(--text-muted);">Gồm Vật lí 10, Vật lí 11, Tin học 11, Công nghệ Cơ khí 11, Toán 12, Hóa học 10, Lịch sử 12</p>
-                </div>
-                <a href="#/de-thi" class="btn btn-primary">📝 Vào Kho đề thi (${INDEX.stats.totalExams})</a>
-              </div>
-              <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:10px;">
-                ${INDEX.lessons
-                  .map(
-                    (l) => `
-                  <a class="lesson-row" href="#/mon/${l.grade}/${l.subjectSlug}/${l.chapterSlug}/${l.slug}">
-                    <div style="min-width:0;flex:1;">
-                      <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
-                        <span class="badge badge-primary">${escHtml(l.subjectName)} ${l.gradeNumber}</span>
-                        ${progress.completedLessons.includes(l.id) ? '<span class="badge badge-success">✓ Đã học</span>' : ''}
-                      </div>
-                      <div style="font-weight:700;font-size:14px;">${escHtml(l.title)}</div>
-                      <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${l.quizCount} câu trắc nghiệm • ${l.flashcardCount} flashcards</div>
-                    </div>
-                    <span style="color:var(--text-muted)">→</span>
-                  </a>`,
-                  )
-                  .join('')}
-              </div>
-            </section>`
-          : ''
-      }
+      ${renderContentTree(activeGrade)}
     `;
   }
 
   function renderSubject(grade, subjectSlug) {
+    const gradeScope = getStudentGradeScope();
+    if (gradeScope && grade !== gradeScope) {
+      return renderGradeRestrictedCard(grade);
+    }
     const subj = INDEX.subjects.find((s) => s.grade === grade && s.slug === subjectSlug);
     if (!subj) {
       return `<div class="card" style="text-align:center;"><h2>Không tìm thấy môn học</h2><a href="#/" class="btn btn-primary">← Quay về trang chủ</a></div>`;
@@ -2160,11 +2576,15 @@
     }
 
     return `
-      <div class="breadcrumb">
-        <a href="#/khoi/${subj.grade}">Lớp ${subj.gradeNumber}</a>
-        <span>›</span>
-        <span>${escHtml(subj.name)}</span>
-      </div>
+      ${renderBackBar(
+        `#/khoi/${subj.grade}`,
+        `Quay lại Lớp ${subj.gradeNumber}`,
+        `<div class="breadcrumb">
+          <a href="#/khoi/${subj.grade}">Lớp ${subj.gradeNumber}</a>
+          <span>›</span>
+          <span>${escHtml(subj.name)}</span>
+        </div>`,
+      )}
 
       <div class="card">
         <div class="row-between">
@@ -2229,7 +2649,7 @@
       </div>`;
   }
 
-  function renderQuizUI(title, questions, mode) {
+  function renderQuizUI(title, questions, mode, backFallback) {
     const activeUser = getCurrentUser();
     const answeredCount = questions.filter((q) => {
       const a = ui.quizAnswers[q.id];
@@ -2255,8 +2675,8 @@
       <div class="card quiz-sticky">
         <div class="row-between">
           <div>
-            <div style="font-size:16px;font-weight:800;">${escHtml(title)}</div>
-            <div style="font-size:12px;color:var(--text-muted);">Đã trả lời ${answeredCount}/${questions.length} câu • Thang chấm điểm chuẩn Bộ GD&ĐT (CT 2018)</div>
+            <div style="font-size:18px;font-weight:800;">${escHtml(title)}</div>
+            <div style="font-size:13.5px;color:var(--text-muted);">Đã trả lời ${answeredCount}/${questions.length} câu • Thang chấm điểm chuẩn Bộ GD&ĐT (CT 2018)</div>
             ${userTagHtml}
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -2294,7 +2714,7 @@
       }
 
       <div class="card">
-        <div class="row-between" style="font-size:12px;font-weight:700;color:var(--text-muted);">
+        <div class="row-between" style="font-size:13.5px;font-weight:700;color:var(--text-muted);">
           <span>BẢNG ĐIỀU HƯỚNG CÂU HỎI</span>
           <span>Nhấn số câu để nhảy nhanh</span>
         </div>
@@ -2389,10 +2809,10 @@
                       ? `<span class="badge ${res.isFullyCorrect ? 'badge-success' : res.earned > 0 ? 'badge-warning' : 'badge-danger'}">${res.earned}/${res.max} đ</span>`
                       : ''
                   }
-                  <button type="button" class="btn btn-secondary" style="padding:4px 9px;font-size:12px;${ui.quizFlagged[q.id] ? 'background:var(--warning-soft);color:var(--warning-text);border-color:var(--warning);' : ''}" data-flag-q="${escHtml(q.id)}">🚩</button>
+                  <button type="button" class="btn btn-secondary" style="padding:5px 10px;font-size:14px;${ui.quizFlagged[q.id] ? 'background:var(--warning-soft);color:var(--warning-text);border-color:var(--warning);' : ''}" data-flag-q="${escHtml(q.id)}">🚩</button>
                 </div>
               </div>
-              <div style="font-size:16px;font-weight:600;line-height:1.65;">${renderInline(q.prompt)}</div>
+              <div style="font-size:18px;font-weight:600;line-height:1.7;">${renderInline(q.prompt)}</div>
               ${q.image ? renderFigureCard(q.image, q.imageCaption || '') : ''}
               ${body}
               ${
@@ -2422,8 +2842,8 @@
       <div class="card">
         <div class="row-between">
           <div>
-            <div style="font-weight:800;font-size:15.5px;">${escHtml(fcData.title)}</div>
-            <div style="font-size:12px;color:var(--text-muted);">Đã thuộc ${masteredCount}/${fcData.cards.length} thẻ • Phím tắt: Space lật thẻ, ←/→ chuyển thẻ</div>
+            <div style="font-weight:800;font-size:17.5px;">${escHtml(fcData.title)}</div>
+            <div style="font-size:13.5px;color:var(--text-muted);">Đã thuộc ${masteredCount}/${fcData.cards.length} thẻ • Phím tắt: Space lật thẻ, ←/→ chuyển thẻ</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" class="btn ${ui.fcOnlyUnmastered ? 'btn-primary' : 'btn-secondary'}" id="fc-filter-btn">Chỉ xem thẻ chưa thuộc</button>
@@ -2464,7 +2884,7 @@
                           <span>MẶT SAU • ĐÁP ÁN</span>
                           <span>Thẻ ${ui.fcIndex + 1} / ${visible.length}</span>
                         </div>
-                        <div class="flashcard-body" style="font-weight:600;font-size:16px;">${renderInline(current.back)}</div>
+                        <div class="flashcard-body" style="font-weight:600;font-size:18.5px;">${renderInline(current.back)}</div>
                         <div style="text-align:right;font-size:12px;color:var(--text-muted);">Nhấn để lật lại</div>
                       </div>
                     </div>
@@ -2484,6 +2904,10 @@
   }
 
   function renderLesson(grade, subjectSlug, chapterSlug, lessonSlug) {
+    const gradeScope = getStudentGradeScope();
+    if (gradeScope && grade !== gradeScope) {
+      return renderGradeRestrictedCard(grade);
+    }
     const lesson = INDEX.lessons.find(
       (l) =>
         l.grade === grade &&
@@ -2545,7 +2969,12 @@
           lessonTab: 'quiz',
         });
       } else {
-        contentHtml = renderQuizUI(quiz.title, quiz.questions, 'practice');
+        contentHtml = renderQuizUI(
+          quiz.title,
+          quiz.questions,
+          'practice',
+          `#/mon/${lesson.grade}/${lesson.subjectSlug}`,
+        );
       }
     } else {
       contentHtml =
@@ -2555,13 +2984,17 @@
     }
 
     return `
-      <div class="breadcrumb">
-        <a href="#/khoi/${lesson.grade}">Lớp ${lesson.gradeNumber}</a>
-        <span>›</span>
-        <a href="#/mon/${lesson.grade}/${lesson.subjectSlug}">${escHtml(lesson.subjectName)}</a>
-        <span>›</span>
-        <span>${escHtml(lesson.title)}</span>
-      </div>
+      ${renderBackBar(
+        `#/mon/${lesson.grade}/${lesson.subjectSlug}`,
+        `Quay lại môn ${lesson.subjectName}`,
+        `<div class="breadcrumb">
+          <a href="#/khoi/${lesson.grade}">Lớp ${lesson.gradeNumber}</a>
+          <span>›</span>
+          <a href="#/mon/${lesson.grade}/${lesson.subjectSlug}">${escHtml(lesson.subjectName)}</a>
+          <span>›</span>
+          <span>${escHtml(lesson.title)}</span>
+        </div>`,
+      )}
 
       <div class="card">
         <div class="row-between">
@@ -2595,12 +3028,17 @@
 
   function renderExamsHub() {
     const activeUser = getCurrentUser();
+    const gradeScope = getStudentGradeScope();
+    const effectiveFilter = gradeScope || ui.examGradeFilter;
     const exams =
-      ui.examGradeFilter === 'all'
+      effectiveFilter === 'all'
         ? INDEX.exams
-        : INDEX.exams.filter((e) => e.grade === ui.examGradeFilter);
+        : INDEX.exams.filter((e) => e.grade === effectiveFilter);
+
+    const examFilterTabs = gradeScope ? [gradeScope] : ['all', 'lop-10', 'lop-11', 'lop-12'];
 
     return `
+      ${renderBackBar('#/', 'Quay lại Trang chủ')}
       <div class="card">
         <div class="row-between">
           <div>
@@ -2608,10 +3046,10 @@
             <p style="margin:4px 0 0;font-size:13.5px;color:var(--text-muted);">Thi thử bấm giờ thực tế, tự động chấm điểm chuẩn 3 phần của Bộ GD&ĐT.</p>
           </div>
           <div class="segmented">
-            ${['all', 'lop-10', 'lop-11', 'lop-12']
+            ${examFilterTabs
               .map(
                 (g) =>
-                  `<button type="button" class="segmented-btn ${ui.examGradeFilter === g ? 'active' : ''}" data-exam-grade="${g}">${g === 'all' ? 'Tất cả' : 'Lớp ' + g.replace('lop-', '')}</button>`,
+                  `<button type="button" class="segmented-btn ${effectiveFilter === g ? 'active' : ''}" data-exam-grade="${g}">${g === 'all' ? 'Tất cả' : 'Lớp ' + g.replace('lop-', '')}</button>`,
               )
               .join('')}
           </div>
@@ -2660,15 +3098,23 @@
     if (!entry || !data) {
       return `<div class="card" style="text-align:center;"><h2>Không tìm thấy đề thi</h2><a href="#/de-thi" class="btn btn-primary">← Quay lại kho đề thi</a></div>`;
     }
+    const gradeScope = getStudentGradeScope();
+    if (gradeScope && entry.grade !== gradeScope) {
+      return renderGradeRestrictedCard(entry.grade);
+    }
 
     if (!getCurrentUser()) {
       clearExamTimer();
       return `
-        <div class="breadcrumb">
-          <a href="#/de-thi">Kho đề thi</a>
-          <span>›</span>
-          <span>${escHtml(entry.title)}</span>
-        </div>
+        ${renderBackBar(
+          '#/de-thi',
+          'Quay lại Kho đề thi',
+          `<div class="breadcrumb">
+            <a href="#/de-thi">Kho đề thi</a>
+            <span>›</span>
+            <span>${escHtml(entry.title)}</span>
+          </div>`,
+        )}
         ${renderLoginGateCard({
           mode: 'exam',
           title: data.title,
@@ -2681,12 +3127,16 @@
     ensureQuizState(`exam:${entry.id}`, 'exam', data.durationMinutes || 45);
 
     return `
-      <div class="breadcrumb">
-        <a href="#/de-thi">Kho đề thi</a>
-        <span>›</span>
-        <span>${escHtml(entry.title)}</span>
-      </div>
-      ${renderQuizUI(data.title, data.questions, 'exam')}
+      ${renderBackBar(
+        '#/de-thi',
+        'Quay lại Kho đề thi',
+        `<div class="breadcrumb">
+          <a href="#/de-thi">Kho đề thi</a>
+          <span>›</span>
+          <span>${escHtml(entry.title)}</span>
+        </div>`,
+      )}
+      ${renderQuizUI(data.title, data.questions, 'exam', '#/de-thi')}
     `;
   }
 
@@ -2697,6 +3147,7 @@
       .filter(Boolean);
 
     return `
+      ${renderBackBar('#/', 'Quay lại Trang chủ')}
       <div class="card">
         <div class="row-between">
           <div>
@@ -2765,6 +3216,7 @@
   function renderGuide() {
     const subjectsPerGrade = Math.round(INDEX.stats.totalSubjects / INDEX.grades.length);
     return `
+      ${renderBackBar('#/', 'Quay lại Trang chủ')}
       <div class="card">
         <span class="badge badge-primary">✨ Tự động nạp nội dung — Không cần sửa code</span>
         <h1 style="margin:8px 0 6px;font-size:22px;font-weight:800;">Hướng dẫn Bổ sung Nội dung vào Thư mục content/</h1>
@@ -2820,6 +3272,13 @@
     else if (route.page === 'auth') pageHtml = renderAuthPage();
     else if (route.page === 'teacher') pageHtml = renderTeacherPortal();
 
+    const gradeScope = getStudentGradeScope();
+    const visibleGrades = gradeScope
+      ? INDEX.grades.filter((g) => g.id === gradeScope)
+      : INDEX.grades;
+    const visibleExamCount = gradeScope
+      ? INDEX.exams.filter((e) => e.grade === gradeScope).length
+      : INDEX.stats.totalExams;
     const isGradeActive = (gId) => route.page === 'dashboard' && route.grade === gId;
 
     ROOT.innerHTML = `
@@ -2842,7 +3301,7 @@
               <div class="nav-section-title">Tổng quan</div>
               <div class="nav-list">
                 <a class="nav-item ${route.page === 'dashboard' && !window.location.hash.includes('/khoi/') ? 'active' : ''}" href="#/">🏠 Trang chủ & Các môn</a>
-                <a class="nav-item ${route.page === 'exams-hub' || route.page === 'exam' ? 'active' : ''}" href="#/de-thi">📝 Kho đề thi thử <span class="nav-pill">${INDEX.stats.totalExams}</span></a>
+                <a class="nav-item ${route.page === 'exams-hub' || route.page === 'exam' ? 'active' : ''}" href="#/de-thi">📝 Kho đề thi thử <span class="nav-pill">${visibleExamCount}</span></a>
                 <a class="nav-item ${route.page === 'progress' ? 'active' : ''}" href="#/tien-do">📊 Tiến độ & Đã lưu</a>
                 ${
                   user && user.role === 'teacher'
@@ -2855,7 +3314,7 @@
             <div>
               <div class="nav-section-title">Theo khối lớp</div>
               <div class="nav-list">
-                ${INDEX.grades
+                ${visibleGrades
                   .map(
                     (g) =>
                       `<a class="nav-item ${isGradeActive(g.id) ? 'active' : ''}" href="#/khoi/${g.id}">📚 ${escHtml(g.name)} <span class="nav-pill">${INDEX.subjects.filter((s) => s.grade === g.id).length} môn</span></a>`,
@@ -2903,17 +3362,24 @@
               ${renderSearchResults()}
             </div>
 
-            ${
-              user
-                ? `<a href="#/dang-nhap" class="user-chip" title="Xem hồ sơ tài khoản">
-                    <span class="user-avatar ${user.role === 'teacher' ? 'teacher' : ''}">${escHtml(getInitials(user.fullName))}</span>
-                    <span class="user-chip-label">${escHtml(user.fullName)} ${user.role === 'teacher' ? '(GV)' : user.className ? `(${escHtml(user.className)})` : '(HS)'}</span>
-                  </a>
-                  <button type="button" class="btn btn-danger-soft" id="btn-topbar-logout" title="Đăng xuất tài khoản" style="padding:7px 12px;font-size:12.5px;white-space:nowrap;">🚪 Đăng xuất</button>`
-                : `<a href="#/dang-nhap" class="btn btn-primary" style="padding:8px 13px;font-size:12.5px;white-space:nowrap;">🔐 Đăng nhập</a>`
-            }
+            <div class="topbar-actions">
+              ${
+                user
+                  ? `<a href="#/dang-nhap" class="user-chip" title="Xem hồ sơ tài khoản">
+                      <span class="user-avatar ${user.role === 'teacher' ? 'teacher' : ''}">${escHtml(getInitials(user.fullName))}</span>
+                      <span class="user-chip-label">${escHtml(user.fullName)} ${user.role === 'teacher' ? '(GV)' : user.className ? `(${escHtml(user.className)})` : '(HS)'}</span>
+                    </a>
+                    <button type="button" class="btn btn-danger-soft" id="btn-topbar-logout" title="Đăng xuất tài khoản" style="padding:7px 12px;font-size:12.5px;white-space:nowrap;">🚪 Đăng xuất</button>`
+                  : `<a href="#/dang-nhap" class="btn btn-primary" style="padding:8px 13px;font-size:12.5px;white-space:nowrap;">🔐 Đăng nhập</a>`
+              }
 
-            <button type="button" class="theme-btn" style="margin-left:0;" id="btn-theme" title="Đổi giao diện Sáng/Tối">${darkMode ? '☀️' : '🌙'}</button>
+              <button type="button" class="theme-btn" style="margin-left:0;" id="btn-theme" title="Đổi giao diện Sáng/Tối">${darkMode ? '☀️' : '🌙'}</button>
+              ${
+                getBackFallbackForRoute(route)
+                  ? `<button type="button" class="btn btn-secondary topbar-back-btn btn-print-hide" data-back-fallback="${escHtml(getBackFallbackForRoute(route))}" title="Quay lại trang trước">← Quay lại</button>`
+                  : ''
+              }
+            </div>
           </header>
 
           <main class="page-container">
@@ -3465,6 +3931,38 @@
     if (closeBtn) closeBtn.onclick = () => { ui.sidebarOpen = false; render(); };
     if (backdrop) backdrop.onclick = () => { ui.sidebarOpen = false; render(); };
 
+    ROOT.querySelectorAll('[data-back-fallback]').forEach((btn) => {
+      btn.onclick = () => {
+        const fallback = btn.getAttribute('data-back-fallback') || '#/';
+        if (navHistory.length > 1) {
+          navHistory.pop();
+          isGoingBack = true;
+          window.history.back();
+        } else {
+          navigate(fallback);
+        }
+      };
+    });
+
+    const treeExpandBtn = document.getElementById('btn-tree-expand-all');
+    const treeCollapseBtn = document.getElementById('btn-tree-collapse-all');
+    if (treeExpandBtn) {
+      treeExpandBtn.onclick = () => {
+        const root = document.getElementById('doc-tree-root');
+        if (root) root.querySelectorAll('details').forEach((d) => { d.open = true; });
+      };
+    }
+    if (treeCollapseBtn) {
+      treeCollapseBtn.onclick = () => {
+        const root = document.getElementById('doc-tree-root');
+        if (root) {
+          root.querySelectorAll('details').forEach((d, idx) => {
+            d.open = idx === 0;
+          });
+        }
+      };
+    }
+
     const themeBtn = document.getElementById('btn-theme');
     if (themeBtn) {
       themeBtn.onclick = () => {
@@ -3716,6 +4214,65 @@
       tClassFilter.onchange = (e) => {
         ui.teacherClassFilter = e.target.value;
         render();
+      };
+    }
+    const sSubjFilter = document.getElementById('stats-subject-filter');
+    if (sSubjFilter) {
+      sSubjFilter.onchange = (e) => {
+        ui.statsSubjectFilter = e.target.value;
+        render();
+      };
+    }
+    const sStatusFilter = document.getElementById('stats-status-filter');
+    if (sStatusFilter) {
+      sStatusFilter.onchange = (e) => {
+        ui.statsStatusFilter = e.target.value;
+        render();
+      };
+    }
+    const printStatsBtn = document.getElementById('btn-print-stats');
+    if (printStatsBtn) {
+      printStatsBtn.onclick = () => window.print();
+    }
+    const expStatsCsvBtn = document.getElementById('btn-export-stats-csv');
+    if (expStatsCsvBtn) {
+      expStatsCsvBtn.onclick = () => {
+        const allSt = collectAllStudentRecords().filter((st) => {
+          if (ui.teacherGradeFilter !== 'all' && st.grade !== ui.teacherGradeFilter) return false;
+          if (ui.teacherClassFilter !== 'all' && st.className.toUpperCase() !== ui.teacherClassFilter.toUpperCase()) return false;
+          const q = ui.teacherSearch.trim().toLowerCase();
+          if (q) {
+            return st.fullName.toLowerCase().includes(q) || st.className.toLowerCase().includes(q) || st.username.toLowerCase().includes(q);
+          }
+          return true;
+        });
+        const rows = [['Ho va ten', 'Tai khoan', 'Lop', 'Khoi', 'Bai da hoc', 'Luot lam bai', 'Diem cao nhat', 'Diem TB', 'Trang thai']];
+        allSt.forEach((st) => {
+          const best = st.quizHistory.length ? Math.max(...st.quizHistory.map((x) => Number(x.scoreTen) || 0)).toFixed(2) : '';
+          const avg = st.quizHistory.length ? (st.quizHistory.reduce((s, x) => s + x.scoreTen, 0) / st.quizHistory.length).toFixed(2) : '';
+          rows.push([
+            st.fullName,
+            st.username,
+            st.className,
+            getGradeLabel(st.grade),
+            `${st.completedLessons.length}/${INDEX.stats.totalLessons}`,
+            String(st.quizHistory.length),
+            best,
+            avg,
+            st.quizHistory.length > 0 ? 'Da lam bai' : 'Chua lam bai',
+          ]);
+        });
+        const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+        const blob = new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `thong-ke-hoc-sinh-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Đã xuất file thống kê học sinh (.csv)!', 'success');
       };
     }
     const tSearch = document.getElementById('teacher-search-input');
@@ -4671,6 +5228,12 @@
   });
 
   window.addEventListener('hashchange', () => {
+    const curHash = window.location.hash || '#/';
+    if (isGoingBack) {
+      isGoingBack = false;
+    } else if (navHistory[navHistory.length - 1] !== curHash) {
+      navHistory.push(curHash);
+    }
     clearExamTimer();
     ui.subjectTab = 'chapters';
     ui.lessonTab = ui.pendingLessonTab || 'theory';
